@@ -1,0 +1,30 @@
+#!/bin/sh
+# qnx-binutils: the QNX 6.3 binutils names (ntosh-as, ntosh-ld, ntosh-strip) mapped to Ubuntu's
+# sh4-linux-gnu binutils, with the link options the CIC's ldqnx needs (see qnx-cc).
+set -u
+TC=/opt/qnx630/toolchain
+case "$(basename "$0")" in
+    ntosh-as)
+        n=$#
+        i=0
+        while [ $i -lt $n ]; do
+            a="$1"; shift; i=$((i + 1))
+            case "$a" in -little) a=--little ;; esac
+            set -- "$@" "$a"
+        done
+        exec sh4-linux-gnu-as --isa=sh4a "$@" ;;
+    ntosh-strip)
+        exec sh4-linux-gnu-strip "$@" ;;
+    ntosh-ld)
+        out=a.out
+        prev=
+        for a in "$@"; do
+            case "$prev" in -o) out="$a" ;; esac
+            prev="$a"
+        done
+        sh4-linux-gnu-ld --disable-new-dtags --hash-style=sysv --build-id=none -z norelro -z max-page-size=0x1000 \
+            -z noexecstack "$@" || exit 1
+        python3 -I "$TC/elffix.py" "$out" || { rm -f "$out"; exit 1; } ;;
+    *)
+        echo "qnx-binutils: unknown tool name $(basename "$0")" >&2; exit 2 ;;
+esac

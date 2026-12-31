@@ -1,0 +1,14 @@
+# Scripts for the CIC (QNX ksh) and what the build reads in the container need LF
+*.sh text eol=lf
+plugin/nbt/VERSION text eol=lf
+plugin/nbt/NBT.xml text eol=lf
+plugin/nbt/NBT.manifest text eol=lf
+toolchain/qnx-cc text eol=lf
+toolchain/qnx-binutils text eol=lf
+toolchain/Dockerfile text eol=lf
+*.sha256 text eol=lf
+*.png binary
+*.webp binary
+# The resources, byte for byte
+nbt_src/** -text
+dumps/** -text

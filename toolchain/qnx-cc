@@ -1,0 +1,75 @@
+#!/bin/sh
+# qnx-cc: Ubuntu's sh4-linux-gnu GCC driven as a QNX 6.3.2 SH-4 compiler for the BMW CIC.
+#
+# Called through links named like the QNX 6.3 tools (ntosh-gcc-3.3.5, ntosh-g++-3.3.5), so build
+# scripts written for the QNX SDK (CFW's tools/build.py) run unchanged. Usage is like gcc.
+#   -c / -S / -E / -M*   compile only
+#   -shared              link a shared object (a module for HmiMain)
+#   otherwise            link a QNX program (ET_EXEC at 0x08040000 like the stock ones)
+#
+# Code: SH-4A little endian (the CIC is an SH7785, SH-4A, 594 MHz, FPU: dumps runtime.txt).
+# Atomics use SH-4A LL/SC: GCC's default gUSA sequences are not restarted by the QNX kernel.
+# A "-m4" from the caller becomes "-m4a" (same FPU mode, a superset of SH-4).
+# Headers: openqnx public headers (64-bit types aligned to 4 as in QNX 6.3.2) and GCC's own
+# freestanding headers. Libraries: stubs of the car's own libraries (toolchain/mkstub.py).
+# Every linked file goes through elffix.py, which fixes or refuses what ldqnx cannot load.
+set -u
+QNX_TARGET="${QNX_TARGET:-/opt/qnx630/target/qnx6}"
+TC=/opt/qnx630/toolchain
+LIB="$QNX_TARGET/shle/lib"
+case "$(basename "$0")" in
+    *++*) CC=sh4-linux-gnu-g++; CXXFLAGS="-fno-threadsafe-statics" ;;
+    *)    CC=sh4-linux-gnu-gcc; CXXFLAGS="" ;;
+esac
+ARCH="-m4a -ml -matomic-model=hard-llcs"
+GCCINC="$($CC -print-file-name=include)"
+QNXFLAGS="-nostdinc -isystem $QNX_TARGET/usr/include -isystem $GCCINC
+          -U__linux__ -U__linux -Ulinux -U__gnu_linux__ -U__unix__ -U__unix -Uunix
+          -U_FILE_OFFSET_BITS -U_TIME_BITS
+          -D__QNX__ -D__QNXNTO__ -D__SH__ -D__LITTLEENDIAN__ -D__QNXNTO_VERSION__=632
+          -D__unix__ -D__unix
+          -fno-stack-protector -fno-builtin-sin -fno-builtin-sinf -fno-builtin-cos
+          -fno-builtin-cosf -fno-builtin-sincos -fno-builtin-sincosf $CXXFLAGS"
+
+# Rebuild the argument list without -m4 (we set the CPU), and find the mode and the output.
+mode=link
+shared=0
+out=a.out
+prev=
+n=$#
+i=0
+while [ $i -lt $n ]; do
+    a="$1"; shift; i=$((i + 1))
+    case "$a" in
+        -m4) ;;
+        -c|-S|-E|-M|-MM|-fsyntax-only) mode=compile; set -- "$@" "$a" ;;
+        --version|-v|-dumpversion|-dumpmachine|-print-*) mode=info; set -- "$@" "$a" ;;
+        -shared) shared=1; set -- "$@" "$a" ;;
+        *) set -- "$@" "$a" ;;
+    esac
+    case "$prev" in -o) out="$a" ;; esac
+    case "$a" in -o?*) out="${a#-o}" ;; esac
+    prev="$a"
+done
+
+if [ $mode = info ]; then
+    exec $CC "$@"
+fi
+if [ $mode = compile ]; then
+    exec $CC $ARCH $QNXFLAGS "$@"
+fi
+
+# --disable-new-dtags: -rpath must become DT_RPATH; the QNX loader ignores DT_RUNPATH
+# (openqnx lib/c/ldd/ldd.c reads only DT_RPATH; car 2026-12-17: the renderer exited at start).
+LDCOMMON="-Wl,--disable-new-dtags -Wl,--hash-style=sysv -Wl,--build-id=none -Wl,-z,norelro -Wl,-z,max-page-size=0x1000
+          -Wl,-z,noexecstack -Wl,--no-as-needed"
+LIBGCC="$($CC $ARCH -print-libgcc-file-name)"
+if [ $shared = 1 ]; then
+    $CC $ARCH $QNXFLAGS -nostdlib -fPIC $LDCOMMON "$@" -L"$LIB" -lc "$LIBGCC" || exit 1
+else
+    $CC $ARCH $QNXFLAGS -nostdlib -no-pie $LDCOMMON \
+        -Wl,--dynamic-linker=/usr/lib/ldqnx.so.2 -Wl,-Ttext-segment=0x08040000 -Wl,-z,now \
+        "$LIB/crt1.o" "$LIB/crti.o" "$LIB/crtbegin.o" "$LIB/crtarray.o" \
+        -L"$LIB" "$@" -lc "$LIBGCC" "$LIB/crtend.o" "$LIB/crtn.o" || exit 1
+fi
+python3 -I "$TC/elffix.py" "$out" || { rm -f "$out"; exit 1; }

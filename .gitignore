@@ -1,0 +1,10 @@
+# Made by the build
+nbt_src/pack/
+# The build
+build/
+dist/
+__pycache__/
+*.pyc
+# Dumps of whole cars are only for the lab
+dumps/hmi/
+dumps/stick_v14/ifs2_raw/

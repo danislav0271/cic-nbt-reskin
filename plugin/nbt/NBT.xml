@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One row in Settings (list 21006 of HmiGen_GenerationRules.xml). It opens a page with On and Off, made as BMW's own PIM
+     application makes its choices: a radiobutton with a raBoolModel (PIM.XML, hmiState 250). -->
+<pluginApps>
+  <pluginApp applicationType="Settings" text="NBT menu">
+    <actions>
+      <hmiAction id="22" target="40" />
+      <raAction id="16" />
+      <raAction id="17" />
+    </actions>
+    <models>
+      <raDataModel id="37" />
+      <raBoolModel id="38" value="TRUE" />
+      <raBoolModel id="39" value="FALSE" />
+    </models>
+    <hmiStates>
+      <hmiState id="40" text="NBT menu">
+        <components>
+          <label id="41" text="Look of the main menu" model="37" />
+          <radiobutton id="42" text="On" action="16" model="38" />
+          <radiobutton id="43" text="Off" action="17" model="39" />
+        </components>
+      </hmiState>
+    </hmiStates>
+    <events>
+      <actionEvent id="24" action="22" />
+    </events>
+    <entryButton id="1" text="NBT menu" action="22" />
+  </pluginApp>
+</pluginApps>

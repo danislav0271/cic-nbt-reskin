@@ -1,0 +1,422 @@
+/* HmiMain B1107-501-1123I: made by tools/cic_port.py from the local dump. Do not edit. */
+#undef CIC_GOT
+#define CIC_GOT 0x0925fd10
+#undef CIC_DATA_START
+#define CIC_DATA_START 0x091798a4u
+#undef CIC_DATA_END
+#define CIC_DATA_END 0x092f22d8u
+#undef CIC_BG_PAINT
+#define CIC_BG_PAINT 0x08a4da68u
+#undef CIC_BG_PAINT_BODY
+#define CIC_BG_PAINT_BODY 0x08a4da78u
+#undef CIC_LIST_PAINT
+#define CIC_LIST_PAINT 0x08a27918u
+#undef CIC_LIST_PAINT_BODY
+#define CIC_LIST_PAINT_BODY 0x08a27928u
+#undef CIC_LIST_SELECTED
+#define CIC_LIST_SELECTED 0x08a27ff0u
+#undef CIC_BAR_PAINT
+#define CIC_BAR_PAINT 0x08a582fcu
+#undef CIC_BAR_PAINT_BODY
+#define CIC_BAR_PAINT_BODY 0x08a5830cu
+#undef CIC_BAR_BACK_PAINT
+#define CIC_BAR_BACK_PAINT 0x08acc4a4u
+#undef CIC_IS_HELD
+#define CIC_IS_HELD 0x08ac473cu
+#undef CIC_INVALIDATE
+#define CIC_INVALIDATE 0x08ac4990u
+#undef CIC_SEE_THROUGH
+#define CIC_SEE_THROUGH 0x08ac4a60u
+#undef CIC_WINDOWS_LOCK
+#define CIC_WINDOWS_LOCK 0x08ae5fb0u
+#undef CIC_ANIMATING
+#define CIC_ANIMATING 0x08ac6db8u
+#undef CIC_DESKTOP
+#define CIC_DESKTOP 0x0895f030u
+#undef CIC_SPLIT_ON
+#define CIC_SPLIT_ON 0x089aad00u
+#undef CIC_MAP_CLEAR
+#define CIC_MAP_CLEAR 0x08a445e4u
+#undef CIC_INVALIDATE_RECT
+#define CIC_INVALIDATE_RECT 0x08ac4924u
+#undef CIC_WINDOW_MGR
+#define CIC_WINDOW_MGR 0x08ae4b5cu
+#undef CIC_UPDATE_RECT
+#define CIC_UPDATE_RECT 0x08ae7560u
+#undef CIC_WINDOW_PLACE
+#define CIC_WINDOW_PLACE 0x08ae4d5cu
+#undef CIC_FIND_WINDOW
+#define CIC_FIND_WINDOW 0x08ae8b58u
+#undef CIC_ASK_WINDOW
+#define CIC_ASK_WINDOW 0x08ae602cu
+#undef CIC_AREA_ERASE
+#define CIC_AREA_ERASE 0x08ae9000u
+#undef CIC_WISHES_CLEAR
+#define CIC_WISHES_CLEAR 0x08ae6018u
+#undef CIC_FRAME_BEGIN
+#define CIC_FRAME_BEGIN 0x08aebff4u
+#undef CIC_FRAME_END
+#define CIC_FRAME_END 0x08aec138u
+#undef CIC_SHOW
+#define CIC_SHOW 0x08aec1bcu
+#undef CIC_MS
+#define CIC_MS 0x08d757e8u
+#undef CIC_LOOP_AT
+#define CIC_LOOP_AT 0x09273d3cu
+#undef CIC_LOOP_AT_2
+#define CIC_LOOP_AT_2 0x09273d48u
+#undef CIC_ANIMATIONS
+#define CIC_ANIMATIONS 0x092612a0u
+#undef CIC_UPDATE
+#define CIC_UPDATE 0x08ae3028u
+#undef CIC_TIMER
+#define CIC_TIMER 0x081fbddcu
+#undef CIC_TIMER_SET
+#define CIC_TIMER_SET 0x08a72058u
+#undef CIC_TIMER_SET_BODY
+#define CIC_TIMER_SET_BODY 0x08d5d460u
+#undef CIC_DRAW_FINISH
+#define CIC_DRAW_FINISH 0x08aec458u
+#undef CIC_CELL_CTOR
+#define CIC_CELL_CTOR 0x088faf84u
+#undef CIC_CELL_DTOR
+#define CIC_CELL_DTOR 0x088fb348u
+#undef CIC_CELL_TEXT
+#define CIC_CELL_TEXT 0x088fb5e4u
+#undef CIC_STR_CTOR
+#define CIC_STR_CTOR 0x081f9798u
+#undef CIC_STR_DTOR
+#define CIC_STR_DTOR 0x081f92d0u
+#undef CIC_PANEL_PAINT
+#define CIC_PANEL_PAINT 0x08a446c4u
+#undef CIC_PANEL_PAINT_BODY
+#define CIC_PANEL_PAINT_BODY 0x08a446d4u
+#undef CIC_TUI_PAINT
+#define CIC_TUI_PAINT 0x08ab07bcu
+#undef CIC_TUI_BODY
+#define CIC_TUI_BODY 0x08ab07ccu
+#undef CIC_ONLINE_PAINT
+#define CIC_ONLINE_PAINT 0x08a4b074u
+#undef CIC_ONLINE_BODY
+#define CIC_ONLINE_BODY 0x08a4b084u
+#undef CIC_TEXT_PART_PAINT
+#define CIC_TEXT_PART_PAINT 0x08adaf94u
+#undef CIC_ICON_PART_PAINT
+#define CIC_ICON_PART_PAINT 0x08acdce8u
+#undef CIC_SPLIT_PAINT
+#define CIC_SPLIT_PAINT 0x08a3ffacu
+#undef CIC_SPLIT_BODY
+#define CIC_SPLIT_BODY 0x08a3ffbcu
+#undef CIC_SPLIT_TEXT_PAINT
+#define CIC_SPLIT_TEXT_PAINT 0x08a404d0u
+#undef CIC_SPLIT_TEXT_BODY
+#define CIC_SPLIT_TEXT_BODY 0x08a404e0u
+#undef CIC_SPLIT_MAP_PAINT
+#define CIC_SPLIT_MAP_PAINT 0x08a40830u
+#undef CIC_SPLIT_MAP_BODY
+#define CIC_SPLIT_MAP_BODY 0x08a40840u
+#undef CIC_PANEL_OVERLAY_BODY
+#define CIC_PANEL_OVERLAY_BODY 0x08a449d8u
+#undef CIC_SPELLER_PAINT
+#define CIC_SPELLER_PAINT 0x08a41c78u
+#undef CIC_SPELLER_BODY
+#define CIC_SPELLER_BODY 0x08a41c88u
+#undef CIC_MATCH_PAINT
+#define CIC_MATCH_PAINT 0x08a88bd0u
+#undef CIC_PHONE_PAINT
+#define CIC_PHONE_PAINT 0x08a39904u
+#undef CIC_WHEEL_PAINT
+#define CIC_WHEEL_PAINT 0x08a3620cu
+#undef CIC_FREQUENCY_PAINT
+#define CIC_FREQUENCY_PAINT 0x08a3d830u
+#undef CIC_FREQUENCY_BODY
+#define CIC_FREQUENCY_BODY 0x08a3d840u
+#undef CIC_FREQUENCY_SCALE
+#define CIC_FREQUENCY_SCALE 0x08a3e1e0u
+#undef CIC_WHEEL_BACK
+#define CIC_WHEEL_BACK 0x08a377b8u
+#undef CIC_WHEEL_RING
+#define CIC_WHEEL_RING 0x08a378d8u
+#undef CIC_WHEEL_LINE
+#define CIC_WHEEL_LINE 0x08a37818u
+#undef CIC_FORM_PAINT
+#define CIC_FORM_PAINT 0x08a0a514u
+#undef CIC_FORM_BODY
+#define CIC_FORM_BODY 0x08a0a534u
+#undef CIC_FIELD_PAINT
+#define CIC_FIELD_PAINT 0x08a131ccu
+#undef CIC_FIELD_BODY
+#define CIC_FIELD_BODY 0x08a131ecu
+#undef CIC_STATIC_PAINT
+#define CIC_STATIC_PAINT 0x08a639f8u
+#undef CIC_LED_PAINT
+#define CIC_LED_PAINT 0x08a93188u
+#undef CIC_SEAT_PAINT
+#define CIC_SEAT_PAINT 0x08a66544u
+#undef CIC_BUTTON_PAINT
+#define CIC_BUTTON_PAINT 0x08a0d410u
+#undef CIC_BUTTON_BODY
+#define CIC_BUTTON_BODY 0x08a0d430u
+#undef CIC_DIAL_PAINT
+#define CIC_DIAL_PAINT 0x08a6f10cu
+#undef CIC_DIAL_BODY
+#define CIC_DIAL_BODY 0x08a6f11cu
+#undef CIC_DIAL_RING
+#define CIC_DIAL_RING 0x08a71cd4u
+#undef CIC_TEXT_PLACE
+#define CIC_TEXT_PLACE 0x08adab04u
+#undef CIC_TEXT_ALIGN
+#define CIC_TEXT_ALIGN 0x08adaa26u
+#undef CIC_GAUGE_PAINT
+#define CIC_GAUGE_PAINT 0x08a0f374u
+#undef CIC_GAUGE_BODY
+#define CIC_GAUGE_BODY 0x08a0f394u
+#undef CIC_LABEL_PAINT
+#define CIC_LABEL_PAINT 0x08ade978u
+#undef CIC_SEPARATOR_PAINT
+#define CIC_SEPARATOR_PAINT 0x08a3057cu
+#undef CIC_SEPARATOR_BODY
+#define CIC_SEPARATOR_BODY 0x08a3059cu
+#undef CIC_PICTURE_READ
+#define CIC_PICTURE_READ 0x08d3814cu
+#undef CIC_UNZIP_CTOR
+#define CIC_UNZIP_CTOR 0x08d537e4u
+#undef CIC_UNZIP
+#define CIC_UNZIP 0x08d53898u
+#undef CIC_UNZIP_DTOR
+#define CIC_UNZIP_DTOR 0x08d53818u
+#undef CIC_STREAM_SEEK
+#define CIC_STREAM_SEEK 0x08d73450u
+#undef CIC_BITMAPS
+#define CIC_BITMAPS 0x08ae0bdcu
+#undef CIC_BITMAPS_FREE
+#define CIC_BITMAPS_FREE 0x08ae1924u
+#undef CIC_BITMAP_FREE
+#define CIC_BITMAP_FREE 0x08ae1794u
+#undef CIC_SLOT_PICTURE
+#define CIC_SLOT_PICTURE 0x0922b7e8u
+#undef CIC_VT_BG
+#define CIC_VT_BG 0x091efab4u
+#undef CIC_VT_LIST
+#define CIC_VT_LIST 0x091eb628u
+#undef CIC_VT_BAR
+#define CIC_VT_BAR 0x091f0bbcu
+#undef CIC_VT_PANEL
+#define CIC_VT_PANEL 0x091eee98u
+#undef CIC_VT_ONLINE
+#define CIC_VT_ONLINE 0x091ef834u
+#undef CIC_VT_OPTION
+#define CIC_VT_OPTION 0x091ee2b8u
+#undef CIC_VT_OPTION_WINDOW
+#define CIC_VT_OPTION_WINDOW 0x091ee3b0u
+#undef CIC_VT_SPLIT
+#define CIC_VT_SPLIT 0x091ee99cu
+#undef CIC_VT_SPLIT_TEXT
+#define CIC_VT_SPLIT_TEXT 0x091ee758u
+#undef CIC_VT_SPLIT_MAP
+#define CIC_VT_SPLIT_MAP 0x091ee514u
+#undef CIC_VT_FULL
+#define CIC_VT_FULL 0x091ef5d8u
+#undef CIC_VT_ON_MAP
+#define CIC_VT_ON_MAP 0x091ef378u
+#undef CIC_VT_TOOL
+#define CIC_VT_TOOL 0x091f6ebcu
+#undef CIC_VT_TUI
+#define CIC_VT_TUI 0x091f81ccu
+#undef CIC_VT_SPELLER
+#define CIC_VT_SPELLER 0x091eec28u
+#undef CIC_VT_SPELLER_WINDOW
+#define CIC_VT_SPELLER_WINDOW 0x091eecf4u
+#undef CIC_VT_SEPARATOR
+#define CIC_VT_SEPARATOR 0x091ec368u
+#undef CIC_VT_FORM
+#define CIC_VT_FORM 0x091e7904u
+#undef CIC_VT_FIELD
+#define CIC_VT_FIELD 0x091e8d64u
+#undef CIC_VT_STATIC
+#define CIC_VT_STATIC 0x091f1500u
+#undef CIC_VT_LED
+#define CIC_VT_LED 0x091f5c30u
+#undef CIC_VT_SEAT
+#define CIC_VT_SEAT 0x091f1bc4u
+#undef CIC_VT_BUTTON
+#define CIC_VT_BUTTON 0x091e7f08u
+#undef CIC_VT_DIAL
+#define CIC_VT_DIAL 0x091f345cu
+#undef CIC_VT_DIAL_WINDOW
+#define CIC_VT_DIAL_WINDOW 0x091f3508u
+#undef CIC_VT_NAME_WINDOW
+#define CIC_VT_NAME_WINDOW 0x091e9f8cu
+#undef CIC_VT_GAUGE
+#define CIC_VT_GAUGE 0x091e8458u
+#undef CIC_VT_KEY
+#define CIC_VT_KEY 0x091bb83cu
+#undef CIC_KEY_RESET
+#define CIC_KEY_RESET 0x08904c20u
+#undef CIC_KEY_DONE
+#define CIC_KEY_DONE 0x08904c44u
+#undef CIC_KEY_PUSH
+#define CIC_KEY_PUSH 0x08246078u
+#undef CIC_VT_ROWS
+#define CIC_VT_ROWS 0x091bad34u
+#undef CIC_ROW_HELD
+#define CIC_ROW_HELD 0x088ef6f4u
+#undef CIC_VT_ANY_BUTTON
+#define CIC_VT_ANY_BUTTON 0x091bb4acu
+#undef CIC_BUTTON_HELD
+#define CIC_BUTTON_HELD 0x08903940u
+#undef CIC_VT_LABEL
+#define CIC_VT_LABEL 0x091fd188u
+#undef CIC_LIST_LISTENER_VPTR
+#define CIC_LIST_LISTENER_VPTR 0x091eb7e8u
+#undef CIC_VT_CURSOR_7
+#define CIC_VT_CURSOR_7 0x091fab98u
+#undef CIC_VT_CURSOR_8
+#define CIC_VT_CURSOR_8 0x091fabe4u
+#undef CIC_VT_CURSOR_PAGE
+#define CIC_VT_CURSOR_PAGE 0x091fac7cu
+#undef CIC_PAINT_VIRTUAL
+#define CIC_PAINT_VIRTUAL 0x08a6aa4cu
+#undef CIC_IMPORT_COLOUR
+#define CIC_IMPORT_COLOUR 0x0925fd50u
+#undef CIC_IMPORT_COLOUR_LAZY
+#define CIC_IMPORT_COLOUR_LAZY 0x081f0ef4u
+#undef CIC_IMPORT_CREATE
+#define CIC_IMPORT_CREATE 0x092600d8u
+#undef CIC_IMPORT_CREATE_LAZY
+#define CIC_IMPORT_CREATE_LAZY 0x081f27acu
+#undef CIC_IMPORT_SHOW
+#define CIC_IMPORT_SHOW 0x0925ff28u
+#undef CIC_IMPORT_SHOW_LAZY
+#define CIC_IMPORT_SHOW_LAZY 0x081f1bdcu
+#undef CIC_SLOT_PANEL_PAINT
+#define CIC_SLOT_PANEL_PAINT (0x091eef90u + 4u * 9u)
+#undef CIC_SLOT_MATCH_PAINT
+#define CIC_SLOT_MATCH_PAINT (0x091f4ca8u + 4u * 9u)
+#undef CIC_SLOT_PHONE_PAINT
+#define CIC_SLOT_PHONE_PAINT (0x091edcdcu + 4u * 9u)
+#undef CIC_SLOT_WHEEL_PAINT
+#define CIC_SLOT_WHEEL_PAINT (0x091ed8fcu + 4u * 9u)
+#undef CIC_SLOT_FREQUENCY_PAINT
+#define CIC_SLOT_FREQUENCY_PAINT (0x091ee154u + 4u * 9u)
+#undef CIC_SLOT_FORM_PAINT
+#define CIC_SLOT_FORM_PAINT (0x091e7a34u + 4u * 9u)
+#undef CIC_SLOT_FIELD_PAINT
+#define CIC_SLOT_FIELD_PAINT (0x091e8ea4u + 4u * 9u)
+#undef CIC_SLOT_STATIC_PAINT
+#define CIC_SLOT_STATIC_PAINT (0x091f15b0u + 4u * 9u)
+#undef CIC_SLOT_LED_PAINT
+#define CIC_SLOT_LED_PAINT (0x091f5cdcu + 4u * 9u)
+#undef CIC_SLOT_SEAT_PAINT
+#define CIC_SLOT_SEAT_PAINT (0x091f1c7cu + 4u * 9u)
+#undef CIC_SLOT_BUTTON_PAINT
+#define CIC_SLOT_BUTTON_PAINT (0x091e8050u + 4u * 9u)
+#undef CIC_SLOT_GAUGE_PAINT
+#define CIC_SLOT_GAUGE_PAINT (0x091e85b4u + 4u * 9u)
+#undef CIC_SLOT_SEPARATOR_PAINT
+#define CIC_SLOT_SEPARATOR_PAINT (0x091ec498u + 4u * 9u)
+#undef CIC_SLOT_BAR_PAINT
+#define CIC_SLOT_BAR_PAINT (0x091f0c44u + 4u * 9u)
+#undef CIC_SLOT_BG_PAINT
+#define CIC_SLOT_BG_PAINT (0x091efb60u + 4u * 9u)
+#undef CIC_SLOT_LIST_PAINT
+#define CIC_SLOT_LIST_PAINT (0x091eb6d4u + 4u * 9u)
+#undef CIC_FUNCTIONS
+#define CIC_FUNCTIONS { \
+    { CIC_DIAL_PAINT, 16u, 0xd4b18d34u }, \
+    { CIC_DIAL_BODY, 196u, 0xd97a6c7u }, \
+    { CIC_DIAL_RING, 172u, 0x8fd27817u }, \
+    { CIC_TEXT_PLACE, 124u, 0xcd762799u }, \
+    { CIC_TEXT_ALIGN, 60u, 0x3b234eacu }, \
+    { CIC_SPELLER_PAINT, 16u, 0x3091f93u }, \
+    { CIC_SPELLER_BODY, 312u, 0xd83ba331u }, \
+    { CIC_MATCH_PAINT, 216u, 0x92aaf8u }, \
+    { CIC_PHONE_PAINT, 424u, 0xb5f98281u }, \
+    { CIC_WHEEL_PAINT, 210u, 0xb4bf1d94u }, \
+    { CIC_FREQUENCY_PAINT, 16u, 0x4b022de8u }, \
+    { CIC_FREQUENCY_BODY, 984u, 0x142bf283u }, \
+    { CIC_FREQUENCY_SCALE, 2976u, 0x2daf6e29u }, \
+    { CIC_WHEEL_BACK, 96u, 0x6dc23fa9u }, \
+    { CIC_WHEEL_RING, 132u, 0xeb88cedcu }, \
+    { CIC_WHEEL_LINE, 112u, 0xb5cdf23u }, \
+    { CIC_PICTURE_READ, 160u, 0x90764ee9u }, \
+    { CIC_UNZIP_CTOR, 40u, 0x640e2dbcu }, \
+    { CIC_UNZIP, 160u, 0xf9574d83u }, \
+    { CIC_UNZIP_DTOR, 24u, 0xde9a0f22u }, \
+    { CIC_STREAM_SEEK, 24u, 0x4428c616u }, \
+    { CIC_BITMAPS, 24u, 0x3da92f74u }, \
+    { CIC_BITMAPS_FREE, 156u, 0x77ff9003u }, \
+    { CIC_BITMAP_FREE, 122u, 0x48bda1cau }, \
+    { CIC_BG_PAINT, 16u, 0x63c34bf9u }, \
+    { CIC_BG_PAINT_BODY, 32u, 0xec81ffe1u }, \
+    { CIC_LIST_PAINT, 16u, 0x87a3e6d4u }, \
+    { CIC_LIST_PAINT_BODY, 32u, 0x207224eau }, \
+    { CIC_LIST_SELECTED, 96u, 0x40f872ceu }, \
+    { CIC_BAR_PAINT, 16u, 0xca0b47c4u }, \
+    { CIC_BAR_PAINT_BODY, 200u, 0x5d22022fu }, \
+    { CIC_BAR_BACK_PAINT, 48u, 0x4e2366ddu }, \
+    { CIC_PANEL_PAINT, 16u, 0x7baa3f29u }, \
+    { CIC_PANEL_PAINT_BODY, 96u, 0x422d2d51u }, \
+    { CIC_TEXT_PART_PAINT, 48u, 0xd357e994u }, \
+    { CIC_ICON_PART_PAINT, 48u, 0xadd2bb98u }, \
+    { CIC_KEY_RESET, 36u, 0x1af7327u }, \
+    { CIC_KEY_DONE, 28u, 0x9e0c7490u }, \
+    { CIC_KEY_PUSH, 48u, 0xb2e61ed8u }, \
+    { CIC_ROW_HELD, 16u, 0x28607fbfu }, \
+    { CIC_BUTTON_HELD, 20u, 0x6e1a0b4u }, \
+    { CIC_SPLIT_PAINT, 16u, 0x58950d4cu }, \
+    { CIC_SPLIT_BODY, 96u, 0x21574205u }, \
+    { CIC_SPLIT_TEXT_PAINT, 16u, 0x70028173u }, \
+    { CIC_SPLIT_TEXT_BODY, 96u, 0x915cc20eu }, \
+    { CIC_SPLIT_MAP_PAINT, 16u, 0xf99f264fu }, \
+    { CIC_SPLIT_MAP_BODY, 96u, 0x81671f2du }, \
+    { CIC_TUI_PAINT, 16u, 0x943b08e3u }, \
+    { CIC_TUI_BODY, 42u, 0xe7817102u }, \
+    { CIC_WINDOW_PLACE, 46u, 0x5ac2be80u }, \
+    { CIC_AREA_ERASE, 64u, 0x8da6ae8du }, \
+    { CIC_ONLINE_PAINT, 16u, 0xcc4014bbu }, \
+    { CIC_ONLINE_BODY, 42u, 0x959122b6u }, \
+    { CIC_PANEL_OVERLAY_BODY, 160u, 0x20180390u }, \
+    { CIC_FORM_PAINT, 16u, 0xe853202u }, \
+    { CIC_FORM_BODY, 96u, 0xc17d7180u }, \
+    { CIC_FIELD_PAINT, 16u, 0xa7cfc7fu }, \
+    { CIC_FIELD_BODY, 96u, 0xf19144c8u }, \
+    { CIC_STATIC_PAINT, 96u, 0x5041fe53u }, \
+    { CIC_LED_PAINT, 96u, 0x838a2e4eu }, \
+    { CIC_SEAT_PAINT, 96u, 0x24fd54eu }, \
+    { CIC_BUTTON_PAINT, 12u, 0xda266d7du }, \
+    { CIC_BUTTON_BODY, 178u, 0x55f48293u }, \
+    { CIC_GAUGE_PAINT, 12u, 0xda266d7du }, \
+    { CIC_GAUGE_BODY, 184u, 0xd3c6a5ebu }, \
+    { CIC_LABEL_PAINT, 124u, 0xd2cd90abu }, \
+    { CIC_SEPARATOR_PAINT, 12u, 0xda266d7du }, \
+    { CIC_SEPARATOR_BODY, 96u, 0x53e03782u }, \
+    { CIC_IS_HELD, 18u, 0x51c5c636u }, \
+    { CIC_INVALIDATE, 176u, 0x1078f879u }, \
+    { CIC_SEE_THROUGH, 60u, 0xd1cea58du }, \
+    { CIC_ANIMATING, 48u, 0x93d988b9u }, \
+    { CIC_DESKTOP, 24u, 0x3da92f74u }, \
+    { CIC_SPLIT_ON, 30u, 0x6c4a4f09u }, \
+    { CIC_MAP_CLEAR, 196u, 0x3400568cu }, \
+    { CIC_WINDOWS_LOCK, 18u, 0x4274deb9u }, \
+    { CIC_INVALIDATE_RECT, 108u, 0xb296e609u }, \
+    { CIC_WINDOW_MGR, 16u, 0xeb6dc0bbu }, \
+    { CIC_UPDATE_RECT, 160u, 0xc5cd64e6u }, \
+    { CIC_FIND_WINDOW, 56u, 0x4a26e093u }, \
+    { CIC_ASK_WINDOW, 60u, 0x24bb748du }, \
+    { CIC_WISHES_CLEAR, 12u, 0x108e810fu }, \
+    { CIC_FRAME_BEGIN, 240u, 0x75f3f78u }, \
+    { CIC_FRAME_END, 68u, 0xa7c90f7bu }, \
+    { CIC_SHOW, 140u, 0xe9ede66u }, \
+    { CIC_MS, 20u, 0xf3e866e0u }, \
+    { CIC_UPDATE, 148u, 0xcfb48321u }, \
+    { CIC_TIMER, 40u, 0x425f7e69u }, \
+    { CIC_TIMER_SET, 108u, 0x1fa48f38u }, \
+    { CIC_TIMER_SET_BODY, 472u, 0xa3726c8au }, \
+    { CIC_DRAW_FINISH, 48u, 0x3cbb919cu }, \
+    { CIC_CELL_CTOR, 32u, 0xff903aceu }, \
+    { CIC_CELL_DTOR, 32u, 0x630201a7u }, \
+    { CIC_CELL_TEXT, 176u, 0xc04c5c1au }, \
+    { CIC_STR_CTOR, 32u, 0x1f55b2f5u }, \
+    { CIC_STR_DTOR, 32u, 0x7e5b90bcu }, \
+}
