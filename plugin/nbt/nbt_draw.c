@@ -639,9 +639,9 @@ static void sub_panel(const NbtDraw *d, const NbtSub *s, int y, int x1, int x2, 
     for (; x < x2; ++x) line[x] = over(line[x], in && x >= a && x < z ? h[x] : p[x]);
 }
 /* the bar of another width: the same picture stretched (its mesh is, nbt_frame.focus_bar_mesh) */
-static void stretched(const NbtSprite *s, int width, int y, int x1, int x2, uint32_t *line)
+static void stretched(const NbtSprite *s, int width, int X, int y, int x1, int x2, uint32_t *line)     /* it begins at X */
 {
-    enum { X = NBT_SUB_SPLIT - 2, CORNER = 8 }; /* the bar begins here: 330 + 148; the corner of the link stays as it is */
+    enum { CORNER = 8 };                        /* the corner of the link stays as it is */
     static const uint32_t none[2] = {0, 0};
     const uint32_t *const base = (const uint32_t *)(const void *)s, *p, *end, *q;
     uint32_t step, at, src = 0, below = 0, out = 0;     /* the last one: a bar is the same for long pieces */
@@ -649,10 +649,10 @@ static void stretched(const NbtSprite *s, int width, int y, int x1, int x2, uint
     if (y < s->y || y >= s->y + s->h || width < 32) return;
     p = base + s->row[y - s->y]; end = base + s->row[y - s->y + 1];
     if (p >= end) return;
-    x = s->x - X;
+    x = s->x - (NBT_SUB_SPLIT - 2);
     p = run(p, &x, &n);
     step = ((uint32_t)(NBT_SUB_BAR - CORNER) << 16) / (uint32_t)(width - CORNER);
-    if (x1 < NBT_SUB_SPLIT) x1 = NBT_SUB_SPLIT;
+    if (x1 < X + 2) x1 = X + 2;
     at = x1 - X <= CORNER ? (uint32_t)(x1 - X) << 16 : ((uint32_t)CORNER << 16) + step * (uint32_t)(x1 - X - CORNER);
     for (; x1 < x2; at += x1 - X < CORNER ? 65536u : step, ++x1) {
         const int i = (int)(at >> 16);
@@ -678,6 +678,8 @@ static int chord(int room)
     for (; bit; bit >>= 1) if ((n + bit) * (n + bit) <= room) n += bit;
     return n;
 }
+/* The link to a small button ends at its corner, x 478. Beside the controller (y 209 to 328) its picture has the lines of a bar, too: they lay on the button and below it (car, 0.11.19). */
+static int link_end(int row, int x2) { return ((row >= NBT_TOOL_ROW && row < NBT_ROW_50) || row >= NBT_TOOL_58) && x2 > NBT_SUB_SPLIT - 1 ? NBT_SUB_SPLIT - 1 : x2; }
 /* the picture of link and controller outside of the controller, around (396, 269) */
 static void link_alone(const NbtSprite *s, int radius, int y, int x1, int x2, uint32_t *line)
 {
@@ -694,11 +696,15 @@ static void sub_front(const NbtDraw *d, const NbtSub *s, int y, int x1, int x2, 
     if (!s->beside) sprite_line(d->status, 0, y, x1, x2, line);
     if (d->sub_bar[s->row]) {
         if (s->width == NBT_SUB_BAR) sprite_line(d->sub_bar[s->row], 0, y, x1, x2, line);
-        else stretched(d->sub_bar[s->row], s->width, y, x1, x2, line);
+        else {
+            const int from = NBT_SUB_SPLIT - 2, in = s->moved ? NBT_SUB_TAIL : x2;       /* 330 + 148 */
+            if (x1 < in) stretched(d->sub_bar[s->row], s->width, from, y, x1, x2 < in ? x2 : in, line);
+            if (x2 > in) stretched(d->sub_bar[s->row], s->width, from + s->moved, y, x1 > in ? x1 : in, x2, line);
+        }
     }
-    if (s->controller && s->push) link_alone(d->sub_link[s->row], 62, y, x1, x2, line);
+    if (s->controller && s->push) link_alone(d->sub_link[s->row], 62, y, x1, link_end(s->row, x2), line);
     else if (s->controller) {
-        sprite_line(d->sub_link[s->row], 0, y, x1, x2, line);
+        sprite_line(d->sub_link[s->row], 0, y, x1, link_end(s->row, x2), line);
         if (s->arrows & 1) sprite_line(d->arrow[0], 0, y, x1, x2, line);
         if (s->arrows & 2) sprite_line(d->arrow[1], 0, y, x1, x2, line);
     }
@@ -797,7 +803,7 @@ void nbt_draw_link_open(const NbtDraw *d, int menu, int row, NbtLink *l)
     const int far = (menu ? 81 : 62) + 3;
     uint32_t most = 0;
     int i, k;
-    l->s = menu ? d->link[row] : d->sub_link[row];
+    l->s = menu ? d->link[row] : d->sub_link[row]; l->end = menu ? NBT_W : link_end(row, NBT_W);
     l->edge = far - 3;                                  /* the controller is in this picture, in the main menu with the edge of its hole, up to 80 */
     l->y1 = l->s->y; l->y2 = l->s->y + l->s->h < NBT_H ? l->s->y + l->s->h : NBT_H;
     if (l->y1 < 269 - l->edge) l->y2 = 269; else if (l->y2 > 269 + l->edge) l->y1 = 269;          /* a link that goes further up or down lies on that side alone */
@@ -817,6 +823,8 @@ void nbt_draw_link_alone(const NbtLink *l, int y, int x1, int x2, uint32_t *line
     const int v = y - 269, far = l->edge + 3, end = l->edge * 4 / 9;
     int x, to;
     memset(line + x1, 0, (size_t)(x2 - x1) * 4);
+    if (x2 > l->end) x2 = l->end;
+    if (x1 >= x2) return;
     link_alone(l->s, l->edge, y, x1, x2, line);
     if (v > -l->edge && v < l->edge && l->dx) {
         if (l->dx == far) { x = 396; to = 396 + l->edge; } else { x = 396 + l->dx * v / l->dy; to = x + NEAR + 1; x -= NEAR; }
@@ -836,7 +844,7 @@ void nbt_draw_link_alone(const NbtLink *l, int y, int x1, int x2, uint32_t *line
 void nbt_sub_link_line(const NbtDraw *d, int row, int y, int x1, int x2, uint32_t *line)
 {
     memset(line + x1, 0, (size_t)(x2 - x1) * 4);
-    sprite_line(d->sub_link[row], 0, y, x1, x2, line);
+    sprite_line(d->sub_link[row], 0, y, x1, link_end(row, x2), line);
     straight(line + x1, x2 - x1);
 }
 void nbt_menu_hub_line(const NbtDraw *d, int y, uint32_t *line)

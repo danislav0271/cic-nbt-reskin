@@ -888,11 +888,11 @@ def sub_arrow(img, k):
     return img
 
 
-def sub_cursor(img, rect, arrows=(1, 1)):
-    """Lines, link, controller and its arrows."""
+def sub_cursor(img, rect, arrows=(1, 1), up=0):
+    """Lines, link, controller and its arrows; up: the lines and the link so much higher."""
     ctrl = ROOT / ("nbt_src/render/sub_%s%d.png" % ("" if rect[0] == CIC_ROW_X else "%d_" % rect[0], rect[1] + rect[3]))
     if not ctrl.exists(): R.render_controller(str(ctrl), sub_rotation(rect), objects=R.STANDARD)
-    img = sub_controller(sub_lines(img, rect), ctrl)
+    img = sub_controller(sub_lines(img, (rect[0], rect[1] - up, *rect[2:])), ctrl)
     for k in 0, 1:
         if arrows[k]: sub_arrow(img, k)
     return img

@@ -280,7 +280,8 @@ def part_sub_focus(f):
         return [(SUB_LINK + f, 0, 0, sprite(overlay(lambda img: F.sub_controller(img, ctrl)), box=(0, 0, SUB_SPLIT, H)))]
     rect, bar = foci()[f]
     if not bar:                                         # without the lines above and below the button, which part_tools has
-        d, end = overlay(lambda img: F.sub_cursor(img, rect, (0, 0))), F.PANEL_X + rect[0] + 1
+        # 1 higher: the lower line of the button's picture is its line 49, and the link ended below it (car, 0.11.20)
+        d, end = overlay(lambda img: F.sub_cursor(img, rect, (0, 0), 1)), F.PANEL_X + rect[0] + 1
         d = b"".join(d[y * W * 4:(y * W + end) * 4] + (d[(y * W + end) * 4:(y + 1) * W * 4] if 209 <= y < 329 and end < SUB_SPLIT else bytes((W - end) * 4)) for y in range(H))
         return [(SUB_LINK + f, 0, 0, sprite(d))]
     line = overlay(lambda img: F.sub_lines(F.sub_bar(img, rect), rect))

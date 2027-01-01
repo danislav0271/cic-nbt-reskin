@@ -29,7 +29,7 @@ enum { NBT_SHADOW_X = 492, NBT_SHADOW_W = 718, NBT_SHADOW_H = 50 };
 
 /* A submenu's panel at its place in front (its window at x 330), at the places of the CIC */
 enum { NBT_PLAIN_X = 392, NBT_PLAIN_W = NBT_LEFT - NBT_PLAIN_X, NBT_PLAIN_Y = 64 /* above it is what depends on the title */ };
-enum { NBT_SUB_X = 330, NBT_SUB_ROWS = 7, NBT_SUB_BACK = 5, NBT_SUB_NO_ROW = 7, NBT_SUB_SPLIT = 480, NBT_SUB_BAR = 678,
+enum { NBT_SUB_X = 330, NBT_SUB_ROWS = 7, NBT_SUB_BACK = 5, NBT_SUB_NO_ROW = 7, NBT_SUB_SPLIT = 480, NBT_SUB_BAR = 678, NBT_SUB_TAIL = 976,
        NBT_LINE_W = 96, NBT_LINE_END = 32,
        /* what can have the focus, NbtSub.row. The CIC has frames for lists of 7 rows (y 70 + 58 n) and of 8 (68 + 50 n), one, two and three
         * rows high, and for toolbars at window x 148 (both kinds of rows) and at 92 (the owner's manual). nbt_skinpack.py: foci() */
@@ -49,6 +49,7 @@ typedef struct {
     int whole;                          /* the panel of the wheel for letters: no hole */
     int far;                            /* the first list of an application, at x 0: the status bar is not above it */
     int pill;                           /* without the focus: the small hole with the pill */
+    int moved;                          /* from x NBT_SUB_TAIL on the bar is drawn so far to the right: the end of one that is too long for a page at 330 (negative) */
 } NbtSub;
 
 typedef struct {
@@ -100,7 +101,7 @@ int nbt_draw_pictures(NbtDraw *d, const void *pack, uint32_t size, uint32_t firs
 uint32_t nbt_draw_first(const void *pack);                                            /* on the PC: where that begins */
 int nbt_sub_focus(int row, int *y, int *h);
 /* the link alone, transparent, of a row of the main menu or of a list, up to a controller of half the size */
-typedef struct { const NbtSprite *s; int y1, y2 /* its lines */, edge, dx, dy; } NbtLink;
+typedef struct { const NbtSprite *s; int y1, y2 /* its lines */, edge, dx, dy;  int end /* not drawn from this x on */; } NbtLink;
 void nbt_draw_link_open(const NbtDraw *d, int menu, int row, NbtLink *l);
 void nbt_draw_link_alone(const NbtLink *l, int y, int x1, int x2, uint32_t *line);
 void nbt_sub_link_line(const NbtDraw *d, int row, int y, int x1, int x2, uint32_t *line);

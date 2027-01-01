@@ -301,14 +301,16 @@ static int stub_x(int row) { return STUB_X + slot(row) * STUB_W; }
 static int band(int row, int width) { return row >= NBT_ROW_TALL2 && row < NBT_TOOL_58 ? 0 : (row ^ aside(width)) % BAND_N; }     /* the tall ones take two or three */
 static int band_y(int row) { int y = 0, h; nbt_sub_focus(row, &y, &h); return y; }
 static int band_h(int row) { int y, h = 0; nbt_sub_focus(row, &y, &h); return h; }
+/* The page stands further left and its bar ends on the screen, but would not at 330 (928 wide at 80: Check Control): its end is drawn for that place (NbtSub.moved). Between the two it is the same everywhere. */
+static int tail_of(int width, int dx) { return dx < 0 && width > NBT_W - BAND_X && TOOL_X + width + dx < NBT_W ? dx : 0; }
 /* is the bar of this row there? */
-static int has_band(int row, int width) { return p.band[band(row, width)] == row && p.band_w[band(row, width)] == width; }
+static int has_band(int row, int width) { return p.band[band(row, width)] == row && p.band_w[band(row, width)] == width - 4096 * tail_of(width, p.dx); }
 static void hold_band(int row, int width)               /* and nothing else any more where it lies */
 {
     const int first = band(row, width), end = first + (band_h(row) + BAND_H - 1) / BAND_H;
     int i;
     for (i = 0; i < BAND_N; ++i) if (p.band[i] != NONE && i < end && i + (band_h(p.band[i]) + BAND_H - 1) / BAND_H > first) p.band[i] = NONE;
-    p.band[first] = row; p.band_w[first] = width;
+    p.band[first] = row; p.band_w[first] = width - 4096 * tail_of(width, p.dx);
 }
 
 static int stub_at(int row) { return row >> 3 == NBT_TOOL_PAGE >> 3 ? PAGE_X : TOOL_X; }
@@ -359,7 +361,7 @@ static void make_band(int row, int width)
 {
     NbtSub s;
     memset(&s, 0, sizeof s);
-    s.row = row; s.width = width;
+    s.row = row; s.width = width; s.moved = tail_of(width, p.dx);
     make(BANDS, 0, &s, BAND_X, band_y(row), NBT_W, band_y(row) + band_h(row), 0, band(row, width) * BAND_H);
 }
 /* A controller that is pushed or pressed, as NbtSub.push; three of one direction at a time. 1 = there was something to do */
@@ -738,9 +740,9 @@ static void paint(const NbtSub *s, const NbtRect *dirty, int dx)
     if (is_far(s)) paint_clean(s, dirty, dx);
     if (!s->beside) panel_bar_back(dirty);
     if (is_row(row)) {
-        const int y = band_y(row), h = band_h(row), at = band(row, s->width) * BAND_H, wide = s->far && dx < 0 && s->width > NBT_W - BAND_X, end = wide || (dx < 0 && BAND_X + s->width <= LINES_X) ? LINES_X : NBT_W;        /* else the lines of the background go left with a short bar */
+        const int y = band_y(row), h = band_h(row), at = band(row, s->width) * BAND_H, wide = s->far && dx < 0 && s->width > NBT_W - BAND_X, tail = wide && tail_of(s->width, dx), end = tail ? NBT_SUB_TAIL : wide || (dx < 0 && BAND_X + s->width <= LINES_X) ? LINES_X : NBT_W;        /* else the lines of the background go left with a short bar */
         copy(BANDS, SOLID, dirty, dx, BAND_X, y, end, y + h, 0, at);
-        if (wide) copy(BANDS, SOLID, dirty, 0, end + dx, y, NBT_W, y + h, end + dx - BAND_X, at);        /* a bar up to the edge of the screen: with the lines of the background that are there */
+        if (wide) copy(BANDS, SOLID, dirty, 0, end + dx, y, NBT_W, y + h, end + dx - BAND_X, at);        /* with the lines of the background that are there */
     }
     if (has_tools()) {                          /* EmptyElementVisible: the column goes on where there is no button */
         const int x = TOOL_X + dx, step = p.tools_step;
@@ -3084,20 +3086,6 @@ static int map_clear(const NbtRect *a, const NbtRect *hole)
     chip_begin();
     return 1;
 }
-/* A page at 40 over a map: between the map's buttons and its edge a piece of what the CIC writes on the map was seen (a box of the route guidance). Only above the controller, which may be pushed to there. */
-static void nothing_beside(const NbtRect *a)
-{
-    static const NbtRect gap = {68, 0, SOLID_X + CIC_BESIDE_X - NBT_SUB_X, 180};
-    NbtRect in = *a;
-    if (l.no || !l.panel.surface || l.lines < LEFT_LINES) return;
-    if (in.x1 < gap.x1) in.x1 = gap.x1;
-    if (in.x2 > gap.x2) in.x2 = gap.x2;
-    if (in.y2 > gap.y2) in.y2 = gap.y2;
-    if (in.x1 >= in.x2 || in.y1 >= in.y2) return;
-    chip_clip(&in);
-    off(chip_scale(&l.panel, SOLID, 256, BLACK_X, 0, BLACK_X + 8, NBT_H, gap.x1, gap.y1, gap.x2, gap.y2));
-    chip_begin();
-}
 /* A map on all of the screen has its buttons at x 0..66; above them NBT has the icon of its title (owner's photo of an NBT, 2026-12-31). The CIC's lies left of the screen with the rest of the title. */
 static void map_icon(u32 object, u32 ctx, int x)
 {
@@ -3188,7 +3176,7 @@ static u32 paint_panel(u32 fn, int side, u32 window, u32 ctx, u32 event, u32 mor
             if (p.under) under_ground(&a);
             if (p.slot == FIRST && l.mode == LEFT && !p.under) { first_below_contents(window, &a); if (l.blank) no_title = 0; }      /* its picture has the title */
             else if (p.below) behind_paint(&a);
-            else if (!p.covered) { if (p.dx == CIC_BESIDE_X - NBT_SUB_X && on_buttons()) nothing_beside(&a); paint(&p.s, &a, p.dx); }
+            else if (!p.covered) paint(&p.s, &a, p.dx);
             ++p.passes; p.pass_us += now_us() - t0;
             for (i = 0; i < 3; ++i) { was[i] = R32(object + HIDE[i]); R32(object + HIDE[i]) = 0; }
             for (i = 0; i < 4; ++i) { colour[i] = R32(object + PAINT[i]); R32(object + PAINT[i]) = i & 1 ? front : rest; }

@@ -825,6 +825,32 @@ def wide():
     assert s32(c.u32(c.windows[c.a] + 24)) == 0 and not c.beyond and not c.wrong, (list(c.beyond.items())[:3], list(c.wrong.items())[:3]); print('wide: ok')
 
 
+def wide_bar():
+    """Music search (27399), as Check Control, at 80 has rows of 928 and a scroll bar at 1180: the bar of the focus ends before it, as the CIC asks (car, 0.11.17: it went on to the options menu), and it runs out there as every other one (0.11.19: cut off)."""
+    c = Live(3); hides_split(c); c.pause = lambda most=60: None; c.add(c.m, 9); c.focus_on(c.main); c.run(2000)
+    w = c.open_screen(27399); [c.vcall(p, 40, 0) for _, _, _, _, p, _ in c.controls(w) if p]
+    c.switch(2, (c.a, 1), (w, 3), (c.o, 9)); c.run(2500); c.focus_on(w); c.run(3000); o = c.vcall(w, 192) - 36
+    assert c.u32(o + 3824) >> 16 == 928; p = c.picture()
+    row = [max(p[4 * (95 * W + x) + k] for k in (1, 2, 3)) for x in range(700, 1170)]; top = row[:60]; step = max(abs(a - b) for a, b in zip(row, row[1:])); end = 700 + max(i for i, v in enumerate(row) if v > 12)
+    print('   light of the bar at 700, 950, 1100, 1140:', row[0], row[250], row[400], row[440], 'largest step', step, 'ends at', end)
+    assert row[0] > 60 and row[250] > 60 and max(top) - min(top) < 4 and 1090 < end < 1157 and row[440] < row[400] < row[250] and step < 12, 'the bar does not run out before the scroll bar'; print('wide_bar: ok')
+
+
+def small_link():
+    """The link to a small button ends at its corner. Beside the controller (row 3 of 7, as in the player) its last 8 pixels lay on the button, one line lower than that one's own (car, 0.11.19)."""
+    c = Live(3); hides_split(c); c.pause = lambda most=60: None; c.add(c.m, 9); c.focus_on(c.main); c.run(2000)
+    w = c.open_screen(30066); [c.vcall(p, 40, 0) for _, _, _, _, p, _ in c.controls(w) if p]
+    c.switch(2, (c.a, 1), (w, 3), (c.o, 9)); c.run(2500); c.focus_on(w); c.run(3000); o = c.vcall(w, 192) - 36; n = 0
+    seven = next(c.u32(c.vcall(q, 192) - 36 + 3068 + 4 * i) for q in (c.a, c.o) for i in range(4) if c.u32(c.u32(c.vcall(q, 192) - 36 + 3068 + 4 * i)) == 0x91fbc1c)
+    for i in range(4): c.w32(o + 3068 + 4 * i, seven)                       # its buttons stand for 8 rows: the frame of a page with 7
+    for row in (3, 4):
+        c.w32(o + 3828, c.u32(o + 3828) & ~255 | row); c.full(); c.run(600); c.full(); p = c.picture(); y = 70 + 58 * row + 50
+        tip = max(p[4 * (v * W + x) + k] for v in range(y - 2, y + 3) for x in range(224, 228) for k in (1, 2, 3)); on = [max(p[4 * (v * W + x) + k] for k in (1, 2, 3)) for v in (y, y + 1) for x in range(230, 236)]
+        print('   row', row, 'link', tip, 'right of its end', on); assert tip > 200; n += max(on) > 120
+        low = [max(max(p[4 * (v * W + x) + k] for k in (1, 2, 3)) for x in (225, 226, 227)) for v in (y - 2, y - 1, y, y + 1)]; print('      lines 48 to 51 of the button at its corner', low); assert low[1] > 200 and low[2] < 130 and low[3] < 90, 'the link ends below the button (car, 0.11.20)'
+    assert not n, 'the link goes on over the button'; print('small_link: ok')
+
+
 def over_map(beside=0):
     """The page of a destination (16432) at 40 over the map (16017), as in the owner's films: the map goes dark with what lies on it, the menu comes as every other one, and never do both move (0.11.10);
     beside its edge nothing of the map is seen, and the lines of the background are not there twice (0.11.9)."""
@@ -1238,5 +1264,5 @@ def leak():
 
 
 if __name__ == '__main__':
-    ALL = {f.__name__: f for f in (plugin_waits, to_menu, map_to_menu, smooth, memory, room, speed, taken, leak, foreign, first, still, line, dials, rows, bars, leftover, into, cold, quick, blocked, fresh, late, ends, behind, wide, over_map, over_map_split, ball, beside_map, option, on_map, short, refused, heavy, nav, nav_full, nav_small, nav_small_off, lost, once, press, held, held_map, beside_ours, twice)}
+    ALL = {f.__name__: f for f in (plugin_waits, to_menu, map_to_menu, smooth, memory, room, speed, taken, leak, foreign, first, still, line, dials, rows, bars, leftover, into, cold, quick, blocked, fresh, late, ends, behind, wide, wide_bar, small_link, over_map, over_map_split, ball, beside_map, option, on_map, short, refused, heavy, nav, nav_full, nav_small, nav_small_off, lost, once, press, held, held_map, beside_ours, twice)}
     ALL[sys.argv[1]]() if sys.argv[1] in ALL else walk(int(sys.argv[1]), sys.argv[2].split(',') if len(sys.argv) > 2 else None)
