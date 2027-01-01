@@ -42,7 +42,7 @@
 #include "nbt_cic.h"
 #include "nbt_core.h"
 #include "nbt_draw.h"
-#include "nbt_inflate.h"
+#include "nbt_unpack.h"
 #include "nbt_int.h"
 
 #ifndef NBT_VERSION
@@ -295,7 +295,7 @@ static void fade_in(unsigned ms)                        /* fade_tick in ms */
 
 /* ---- the pack: read once, in the background ---- */
 #define PACK_MAX (29u << 20)                            /* nbt_skinpack.py PACK_MAX */
-/* skin.pak (tools/nbt_zip.py): "NBZ1", size of the pack, size of its first part, so many bytes of that packed; then these, then the rest of the pack
+/* skin.pak (tools/nbt_zip.py): "NBZ2", size of the pack, size of its first part, so many bytes of that packed; then these, then the rest of the pack
  * as it is: the pictures of the menus, which are packed one by one. The main menu does not wait for them. */
 static int read_all(int fd, unsigned char *to, u32 n)
 {
@@ -310,28 +310,31 @@ static void *loader(void *unused)
 {
     char path[96];
     unsigned char *p = 0;
-    u32 w[4] = {0, 0, 0, 0};
+    u32 w[4] = {0, 0, 0, 0}, read_ms;
     struct stat st;
     int fd, bad;
     (void)unused;
     snprintf(path, sizeof path, "%s/skin.pak", g.home);
     fd = open(path, O_RDONLY);
-    if (fd < 0 || fstat(fd, &st) != 0 || read_all(fd, (unsigned char *)w, sizeof w) != 0 || w[0] != 0x315a424eu || w[1] > PACK_MAX || w[2] > w[1] || w[2] < 1024u ||
+    if (fd < 0 || fstat(fd, &st) != 0 || read_all(fd, (unsigned char *)w, sizeof w) != 0 || w[0] != 0x325a424eu || w[1] > PACK_MAX || w[2] > w[1] || w[2] < 1024u || w[3] > w[1] || (w[1] | w[2] | w[3]) & 3u ||
         (u32)st.st_size != sizeof w + w[3] + w[1] - w[2]) {
         say("pack: cannot open or not one of ours, errno %d", errno); if (fd >= 0) close(fd); g.ready = -1; return 0;
     }
     p = (unsigned char *)mmap(0, w[1], PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, NOFD, 0);
     if (p == MAP_FAILED) { say("pack: no memory, errno %d", errno); close(fd); g.ready = -1; return 0; }
-    bad = zip_read(fd, w[3], p, w[2]);
+    bad = read_all(fd, p + w[1] - w[3], w[3]);
+    read_ms = (now_us() - g.load_from) / 1000u;
+    if (!bad) bad = unpack((u32 *)(void *)p, w[2] / 4, (const u32 *)(const void *)(p + w[1] - w[3]), w[3] / 4);
     if (!bad) bad = nbt_draw_open(&d, p, w[1], w[2]);
     if (bad) { say("pack: not usable (%d)", bad); munmap(p, w[1]); close(fd); g.ready = -1; return 0; }
-    say("pack: %u bytes from %u in %u ms", (unsigned)w[2], (unsigned)w[3], (unsigned)((now_us() - g.load_from) / 1000u));
+    say("pack: %u bytes from %u in %u ms, %u of them to read; the CIC is on for %u ms", (unsigned)w[2], (unsigned)w[3], (unsigned)((now_us() - g.load_from) / 1000u), (unsigned)read_ms, (unsigned)(now_us() / 1000u));
     {
         void *const ahead = mmap(0, nbt_draw_ahead(&d, 0), PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, NOFD, 0);
         if (ahead != MAP_FAILED) nbt_draw_ahead(&d, ahead);     /* without it they are made when they are needed */
     }
     __asm__ __volatile__("synco" : : : "memory");
     g.ready = 1;
+    house(1);                                           /* core_tick need not wait for its turn */
     if (read_all(fd, p + w[2], w[1] - w[2]) != 0 || nbt_draw_pictures(&d, p, w[1], w[2]) != 0) say("pack: the menus keep their own pictures");
     else say("pack: the pictures, %u ms", (unsigned)((now_us() - g.load_from) / 1000u));
     close(fd);

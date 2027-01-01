@@ -326,6 +326,18 @@ def case_bad_pack():
     c = Skin(); p = bytearray(c.raw); p[5_000_000] ^= 1; c.pack = nbt_zip.squeeze(bytes(p)); c.start(); refused(c, 'not usable (2)')
 
 
+def case_light_start():
+    """While the CIC starts, the CPU has next to no time for us: all the loader has to do (deflate, up to 0.11.21: 497 M instructions)."""
+    c = Skin(); c.open(); was = c.cpu.steps
+    for f, a in c.threads: c.call(f, a, limit=4_000_000_000)
+    work = c.cpu.steps - was; assert work < 160e6, work
+    c.threads = []; due = c.queue[0] - c.ms; assert due <= 20, 'core_tick waits %d ms more' % due
+
+
+def case_old_pack():
+    c = Skin(); c.pack = b'NBZ1' + c.pack[4:]; c.start(); refused(c, 'not one of ours')
+
+
 def case_bad_stream():
     c = Skin(); p = bytearray(c.pack); p[2_000_000] ^= 1; c.pack = bytes(p); c.start(); refused(c, 'not usable')
 
