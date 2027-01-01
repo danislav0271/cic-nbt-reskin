@@ -1,7 +1,5 @@
 # NBT look for the BMW CIC
 
-> **Private repository.** It and its releases are not to be published.
-
 The menus of a BMW CIC (iDrive 3, 1280x480) with the look and the movements of the NBT (iDrive 4): main menu, submenus, options, split screen, the buttons on
 the map, sport displays. It is a plugin inside the CIC's own HMI. Nothing of the stock software is overwritten: positions, sizes and times stay the CIC's own, and
 the stock look can be switched on again in the settings.
