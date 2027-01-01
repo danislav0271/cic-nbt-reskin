@@ -75,7 +75,11 @@ the stick says what was done. `README.TXT` on the stick has the rest: switching 
 
 ## Licence
 
-[MIT](LICENSE) for the code and the texts of this repository.
+The code and the texts of this repository are under the [MIT licence](LICENSE).
+
+**Not covered:** the pictures, the meshes, the typeface and the other files in `nbt_src/` and `dumps/`, the picture pack in the packages of the release, and the
+pictures in `docs/images/`. They are the ones of BMW's CIC and NBT head units or made from them, and belong to their owners. This project has nothing to do with
+BMW AG; BMW and iDrive are its trademarks.
 
 ## Donations
 
