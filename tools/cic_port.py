@@ -109,7 +109,7 @@ class Map:
             to = v + 2 * self.runs[k][2]
             return (to, 'SURE') if not votes or votes.most_common(1)[0][0] == to else (votes.most_common(1)[0][0], 'its callers say this, the code beside it %x' % to)
         if votes: return votes.most_common(1)[0][0], 'SURE'
-        near = [r[2] for r in self.runs[max(k, 0):k + 2]]; w = [mask(self.a.word(v + 2 * j)) for j in range(12)]; best = 0, 0, None
+        near = [r[2] for r in self.runs[max(k, 0):k + 2]]; w = [mask(self.a.word(v + 2 * j)) for j in range(12)]; best = -1, 0, 0
         for d in range(min(near) - 400, max(near) + 400):
             to = v + 2 * d
             if BASE <= to < self.b.end - 24: best = max(best, (sum(mask(self.b.word(to + 2 * j)) == w[j] for j in range(12)), -min(abs(d - x) for x in near), to))
