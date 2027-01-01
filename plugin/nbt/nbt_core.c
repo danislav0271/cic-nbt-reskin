@@ -351,7 +351,7 @@ static int start_loader(void)
     pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
     pthread_attr_setinheritsched(&a, PTHREAD_EXPLICIT_SCHED);
     pthread_attr_setschedpolicy(&a, SCHED_RR);
-    sp.sched_priority = 8;                              /* below everything of the HMI */
+    sp.sched_priority = 10;                             /* as nearly all of the CIC: the disk serves by it, with 8 it took up to 49 s to read 6 MB while the CIC starts */
     pthread_attr_setschedparam(&a, &sp);
     rc = pthread_create(&t, &a, loader, 0);
     pthread_attr_destroy(&a);
