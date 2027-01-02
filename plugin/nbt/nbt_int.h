@@ -72,6 +72,7 @@ int all_is_painted(void);
 void menus_changed(void);
 void idle(void);                        /* at the end of a pass: what may be needed next is made while nothing happens */
 void put_row(Buffer *b, int y, int x1, int x2, const u32 *line);        /* line[x1..x2-1] -> row y */
+void get_row(const Buffer *b, int y, int x1, int x2, u32 *line);        /* and back; nothing of it stays in the cache */
 u32 virtual_of(u32 object, u32 k);
 u32 record_of(u32 id, u32 window);
 void view_end(unsigned char *v, size_t n);              /* Buffer.line goes with its picture */
@@ -227,6 +228,7 @@ int panel_draw_ahead(int go);           /* the rows of all lists, once: only dra
 int panel_watch(void);                  /* once in a second while a movement runs: 1 = it does; one that hangs is ended, so that the CIC paints again */
 void panel_key(void);                   /* the CIC has worked on a key: a movement may begin */
 int panel_split_x(void);                /* where a split screen begins to hide what lies below, NBT_W without one */
+int panel_bare(void);                   /* what is painted now is without the bar: it comes when the movement is over */
 int panel_moves(void);                  /* a movement runs: all that is seen is ours, and what the CIC paints is not shown before it ends */
 int panel_make(void);                   /* as menu_make() */
 int panel_hides(void);                  /* from here on the pages of an application hide the main menu */

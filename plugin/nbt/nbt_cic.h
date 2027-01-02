@@ -447,6 +447,7 @@ enum { CIC_NAME_TEXT = 388, CIC_NAME_PART = 12, CIC_PART_COLOUR = 32 };
 #define CIC_ICON_ONLINE         0x1000de93u     /* title icon of BMW Online and the browser */
 #define CIC_ICON_PAGES          0x1000dfd3u     /* title icon of the browser's page with two buttons to turn it (screen 24098) */
 #define CIC_PANEL_PILL_ID       3040u
+#define CIC_PANEL_ROW           3828u           /* byte: the row of the focus (0x8a4538a reads it for the cursor) */
 #define CIC_PANEL_CURSORS       3068u           /* link; the frame in use; the two frames to choose from */
 #define CIC_PANEL_ALPHA         68u             /* bytes: what was asked for last (0x8a47f48), */
 #define CIC_PANEL_ALPHA_MAX     3829u           /* and event 7 of the desktop, which it is never above */
@@ -458,6 +459,7 @@ enum { CIC_NAME_TEXT = 388, CIC_NAME_PART = 12, CIC_PART_COLOUR = 32 };
 #define CIC_WINDOW_FRONT        14u             /* virtual: 1 = this panel is the one in front */
 #define CIC_WINDOW_EVENT        23u             /* virtual: (code, value), as 0x88f6d20 calls it: 6 = x, 7 = most opacity, 8 = 0 in front .. 10 */
 #define CIC_WINDOW_OPACITY      38u             /* virtual: (0..255), as 0x89afd12 calls it after event 7; gives the smaller one of the two to all that lies in it */
+#define CIC_WINDOW_ALPHA        32u             /* byte in a window: what that one was told last (0x8ac55d4) */
 #define CIC_PANEL_BEFORE_OVERLAY 57u            /* virtual of the object */
 #define CIC_PANEL_OVERLAY       55u
 #define CIC_CURSOR_LINK         4u              /* virtuals of a cursor object: (index, context), (index, visible, width; context, .) */

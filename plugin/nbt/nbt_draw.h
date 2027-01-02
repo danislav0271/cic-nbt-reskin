@@ -104,7 +104,7 @@ int nbt_sub_focus(int row, int *y, int *h);
 typedef struct { const NbtSprite *s; int y1, y2 /* its lines */, edge, dx, dy;  int end /* not drawn from this x on */; } NbtLink;
 void nbt_draw_link_open(const NbtDraw *d, int menu, int row, NbtLink *l);
 void nbt_draw_link_alone(const NbtLink *l, int y, int x1, int x2, uint32_t *line);
-void nbt_sub_link_line(const NbtDraw *d, int row, int y, int x1, int x2, uint32_t *line);
+void nbt_link_line(const NbtDraw *d, int menu, int row, int y, int x1, int x2, uint32_t *line);
 int nbt_draw_app(const NbtDraw *d, uint32_t textid);                                  /* application of a CIC text id, -1 */
 uint32_t nbt_draw_title_id(const NbtDraw *d);
 int nbt_draw_text(NbtDraw *d, int row, const uint16_t *text, int length);             /* row NBT_ROWS: title. -1: a missing glyph */

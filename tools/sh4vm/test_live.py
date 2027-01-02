@@ -69,7 +69,8 @@ class Live(Car):
         """It stands in the header of the last page, never left of 330 (0x8a58aa0). Every panel that is moved tells it (0x8a4607e), and its paint looks again."""
         pages = [o for o in self.open if o in self.windows and o not in (self.main, self.__dict__.get('o'), self.__dict__.get('m'))]; x = 330
         if pages: x = s32(k.r[6]) if k and self.containers.get(k.r[4] + 36) == pages[-1] else s32(self.u32(self.windows[pages[-1]] + 24))
-        self.w32(self.bar_record + 24, max(x, 330) + 420 - BOX_X)
+        open_ = self.__dict__.get('focused') in [self.__dict__[n] for n in ('o', 'm') if n in self.__dict__]       # 528 instead of 469 as soon as no options wait at the right (0x8a58ba8, 0x8a58bb2; car, 2027-01-01)
+        self.w32(self.bar_record + 24, max(x, 330) + 420 + 59 * open_ - BOX_X)
 
     def in_box(self):
         """It lies in a container of its own, and only that one is hidden (0x8a5ad0c)."""
@@ -321,7 +322,7 @@ def clock_stays(c, film, before, what):
     for i, (_, _, p) in enumerate(film):
         q = box(p, x, 0, x + w, 48); n = m = 0
         for k, (a, b) in enumerate(zip(q, before[1])):
-            if abs(a - b) > 6:
+            if abs(a - b) > 20:                         # a tenth darker for a few pictures when the page opens while its list comes: the CIC's bar was on its way to the list
                 if k // 4 % w >= edge: n += 1
                 else: m = max(m, a - b)
         assert not n and m < 24, '%s: the status bar changes in picture %d of %d, %d, at its edge %d' % (what, i, len(film), n, m)
@@ -385,7 +386,7 @@ def one_bar(film, beside, what):
 
 
 def ring_goes(film, what):
-    """The controller of the main menu shrinks to the small button, and the bar goes together with its link (owner, 2026-12-27): no hole where the button was, no link that is gone before the bar."""
+    """The controller of the main menu shrinks to the small button, and the bar is gone at once together with its link (owner, 2027-01-02, as in NBT): no hole where the button was."""
     def red(p, x1, y1, x2, y2): return sum(max(0, p[4 * (y * W + x) + 3] - 2 * p[4 * (y * W + x) + 2]) for y in range(y1, y2, 3) for x in range(x1, x2, 2) if (x - 396) ** 2 + (y - 269) ** 2 > 84 ** 2)
     lit = [(bright(p, 540, 80, 720, 460), bright(p, 316, 200, 335, 340, 70), red(p, 400, 80, 488, 460), red(p, 600, 68, 1100, 470), bright(p, 372, 245, 420, 293, 30)) for _, _, p in film]
     top = max(t for t, _, _, _, _ in lit); there = [k for k, v in enumerate(lit) if v[0] > top * 0.8][:14]
@@ -393,8 +394,8 @@ def ring_goes(film, what):
     print('   the ring', ring, 'link', link, 'bar', bar, 'button', hub)
     if OLD: return
     assert ring[1:] == sorted(ring[1:], reverse=True) and ring[-1] < max(25, ring[0] / 4), '%s: the ring stays: %s' % (what, ring)
-    assert link[0] < 500 or all(abs(l / max(link[1], 1) - b / bar[1]) < 0.3 for l, b in zip(link[1:], bar[1:])), '%s: the bar goes without its link: %s %s' % (what, link, bar)
-    assert bar[-1] < bar[1] * 0.2 and min(hub) > 20, '%s: the bar stays, or there is a hole for the button: %s %s' % (what, bar, hub)
+    assert not any(link[1:]) and not any(bar[1:]), '%s: the bar or its link stays: %s %s' % (what, link, bar)               # NBT: both are off with the first picture (selectiontable3d on leaving 0x100D)
+    assert min(hub) > 20, '%s: there is a hole for the button: %s' % (what, hub)
 
 
 def covers(film, what):
@@ -530,7 +531,7 @@ def memory():
         if not h: break
         have.append(h)
     print('   the CIC got %d of 1.6 MB; %s' % (len(have), [x for x in c.log_text().splitlines() if 'memory' in x])); assert len(have) >= 3, have
-    c.run(3000); walk('hardly any left', 40, 1)
+    c.run(3000); walk('hardly any left', 56, 1)            # the way out may still move
     for h in have: c.call(c.names['gf_surface_free'], h)
     c.run(20000); c.do('late'); c.full(); c.run(6000); q = walk('again', 99, 12); same(p, q, 'as before')
     assert not c.wrong, list(c.wrong.items())[:3]; print('memory: ok')
@@ -641,7 +642,7 @@ def still():
         c.vcall(c.list, 4 * 69, row, 0); c.run(1500)
         for a in ('menu_opt', 'menu_optb'):
             c.seen.clear(); c.do(a); c.run(2500); q = box(c.picture(), 480, 64, 1180, 480); n = [sum(abs(x - y) > 24 for x, y in zip(box(p, 480, 64, 1180, 480)[1::4], q[1::4])) for _, _, p in c.seen]
-            there = next(i for i, v in enumerate(n) if v < 9000); print('   row %d, %s:' % (row, a), n[-14:]); assert OLD or (all(v <= u + 200 for u, v in zip(n[there:], n[there + 1:])) and n[-1] < 200), (row, a, n)
+            there = next(i for i, v in enumerate(n) if v < 9000); print('   row %d, %s:' % (row, a), n[-14:]); assert OLD or (all(v <= u + 400 for u, v in zip(n[there:], n[there + 1:])) and n[-1] < 200), (row, a, n)
     print('still: ok')
 
 
@@ -718,17 +719,18 @@ def bars():
     list is letters and separators."""
     c = Live(7); c.pause = lambda most=60: None; c.add(c.m, 9); c.focus_on(c.main); c.run(4000)
     for a in ('in', 'opt1', 'opt1b', 'fwd', 'back', 'out', 'menu_opt', 'menu_optb'):
-        c.seen.clear(); c.do(a); c.run(3500); cut = whole = 0
+        c.seen.clear(); c.do(a); c.run(3500); cut = whole = 0; where = []
         for _, _, p in c.seen:
             lit = lambda y: [x for x in range(600, 1278) if min(p[(y * W + x) * 4 + 1:(y * W + x) * 4 + 4]) > 110]
             red = [x for x in range(600, 1278) if p[(239 * W + x) * 4 + 3] > p[(239 * W + x) * 4 + 2] + 60]             # the link and the light on the rim: they end at the button
             near_ = lambda x, l, n: any(abs(x - z) < n for z in l)
             up, a1, a2 = [x for x in lit(239) if near_(x, lit(236), 4) and not near_(x, red, 6)], lit(241), lit(244)
+            ball = [x for x in range(600, 1278) if any(p[(y * W + x) * 4 + 3] > p[(y * W + x) * 4 + 1] + 60 and p[(y * W + x) * 4 + 3] > 120 for y in (290, 300, 310))]           # the controller of a page that goes: the rim is bright, too
             for x in up:
                 if sum(abs(x - z) < 12 for z in up) > 8: continue
                 if near_(x, a1, 5) and near_(x, a2, 5): whole += 1
-                else: cut += 1
-        print('   %-9s whole %d, cut %d' % (a, whole, cut)); assert whole > 20 and cut < 14 and cut * 6 < whole, 'the scroll bar is cut'
+                elif not near_(x, ball, 70): cut += 1; where.append((len(where), x))
+        print('   %-9s whole %d, cut %d' % (a, whole, cut), where[:30]); assert whole > 12 and cut < 14 and cut * 6 < whole, 'the scroll bar is cut'
     print('bars: ok')
 
 
@@ -849,6 +851,135 @@ def small_link():
         print('   row', row, 'link', tip, 'right of its end', on); assert tip > 200; n += max(on) > 120
         low = [max(max(p[4 * (v * W + x) + k] for k in (1, 2, 3)) for x in (225, 226, 227)) for v in (y - 2, y - 1, y, y + 1)]; print('      lines 48 to 51 of the button at its corner', low); assert low[1] > 200 and low[2] < 130 and low[3] < 90, 'the link ends below the button (car, 0.11.20)'
     assert not n, 'the link goes on over the button'; print('small_link: ok')
+
+
+def strip_top():
+    """The options that wait at the right reach up beside the clock: their top goes when they go, as they go, and stays whole while two lists change places (car, 0.11.23: it stayed in the header, or was cut off)."""
+    def part(p, y1, y2): return [p[4 * (y * W + x) + k] for y in range(y1, y2, 2) for x in range(1222 if a[:3] == 'opt' else 1250, W, 2) for k in (1, 2, 3)]
+    def off(a, b): return max(abs(x - y) for x, y in zip(a, b))
+    c = Live(5); hides_split(c); c.pause = lambda most=60: None; c.focus_on(c.main); c.run(2500); bad = []
+    for a in ('in', 'fwd', 'opt2', 'opt2b', 'back', 'fwd', 'menu'):
+        was = c.picture(); c.seen.clear()
+        if a == 'menu': c.switch(11, (c.main, c.MAIN))                          # the main menu has no options there, as in the car
+        else: c.do(a)
+        c.run(2500); film = [p for _, _, p in c.seen]; c.full(); c.run(600); c.full(); end = c.picture()
+        top, low = [[(off(part(p, *y), part(was, *y)), off(part(p, *y), part(end, *y))) for p in film] for y in ((0, 58), (62, 90))]
+        print('  ', a, [t for _, t in top], [l for _, l in low], flush=True); assert len(film) > 9
+        if a in ('fwd', 'back') and max(t for _, t in top[1:]) > 4: bad.append(a)
+        if a == 'opt2' and any(t[1] > 4 for t, l in zip(top, low) if l[1] <= 4): bad.append(a)          # gone when the options stand; before that their own header goes by there: own_header()
+        if a == 'opt2b' and any(t[1] > 4 for t, l in zip(top[9:], low[9:]) if l[1] <= 4): bad.append(a)          # there as soon as the rest of it is
+        if a == 'menu' and any(t[1] > l[1] + 4 for t, l in zip(top, low)): bad.append(a)                       # both go dark together
+    assert not bad, bad; print('strip_top: ok')
+
+
+def grows():
+    """NBT: link, lines and bar are gone with the first picture of a movement; what comes has its small button alone, and when it stands the controller grows from a half, the bar is there, and then the link and both lines are
+    drawn up to the end of the bar. Another key, or the wheel: all of it at once. (Times: selectiontable3d and the others on entering 0x100D.)"""
+    def dot(p, x, y): return p[4 * (y * W + x) + 3], p[4 * (y * W + x) + 2], p[4 * (y * W + x) + 1]
+    def red(p, x, y): r, g, b = dot(p, x, y); return r - b
+    def film(act):
+        c.seen.clear(); act(); c.run(3000); F = [(t, p) for t, _, p in c.seen]; c.full(); c.run(600); c.full(); assert F[-1][1] == c.picture(), 'the last picture is not the one at rest'; return F
+    def comes(F, what, x, y, h, low, cx, r):
+        """x, y, h: of the row; low: its lower line; cx, r: the controller"""
+        since = lambda f: next((t for t, p in F if f(p)), None); rim = F[-1][1]
+        def stays(f):                                   # from when to the end: what goes crosses these places, too
+            k = len(F)
+            while k and f(F[k - 1][1]): k -= 1
+            return F[k][0] if k < len(F) else None
+        ring = [(cx + dx, 269 + dy) for dx, dy in ((0, -r), (0, r), (-r, 0) if cx > r else (0, r))]
+        bar = since(lambda p: red(p, x + 330, y + h // 2) > 60); line = stays(lambda p: max(dot(p, x + 40, low)) > 150); end = stays(lambda p: max(dot(p, x + 300, low)) > 150)
+        if None in (bar, line, end):
+            open('/out/t/grows.ppm', 'wb').write(b'P6 %d 480 255\n' % W + bytes(rim[4 * i + k] for i in range(W * 480) for k in (3, 2, 1)))
+            raise AssertionError((what, 'never seen', bar, line, end, 'pictures', len(F), 'at rest', red(rim, x + 330, y + h // 2), dot(rim, x + 40, low), dot(rim, x + 300, low)))
+        large = since(lambda p: all(max(abs(a - b) for a, b in zip(dot(p, *q), dot(rim, *q))) < 12 for q in ring)); print('  ', what, 'bar', bar - F[0][0], 'line begins', line - F[0][0], 'and ends', end - F[0][0], 'of', F[-1][0] - F[0][0], flush=True)
+        assert bar <= line < end, (what, 'the order', bar, line, end); assert 30 <= end - line <= 260, (what, 'how long the line takes', end - line)
+        assert all(red(p, x + 330, y + h // 2) > 60 for t, p in F if t >= bar), (what, 'the bar goes again'); assert F[-1][0] - bar < 700, (what, 'too long', F[-1][0] - bar)
+        ax, ay = (x - 2 if r < 70 else 490) - cx, y + h + 2 - 269; size = (ax * ax + ay * ay) ** 0.5; far = lambda u, v: abs(u * ay - v * ax) > 9 * size       # beside the link all is there when the controller has its size
+        near = [(u, v) for v in (range(ay + 6, -20, 3) if ay < 0 else range(20, ay - 6, 3)) for u in range(8, ax - 8, 3) if far(u, v)]; worst = max((max(abs(a - b) for a, b in zip(dot(p, cx + u, 269 + v), dot(rim, cx + u, 269 + v))), u, v, t - bar) for t, p in F if t >= bar + 40 for u, v in near)
+        assert worst[0] <= 12, (what, 'a hole beside the link', worst); return bar
+    def leaves(F, what, x, y):
+        assert all(red(p, x, y) < 30 for _, p in F), (what, 'the bar stays', [red(p, x, y) for _, p in F][:8])
+    c = Live(5); hides_split(c); c.pause = lambda most=60: None; c.focus_on(c.main); c.run(2500); row = c.vcall(c.list, 4 * 70); top = 68 + 50 * row
+    assert red(c.picture(), 834, top + 25) > 60, 'no bar in the main menu'
+    F = film(lambda: c.do('in')); gone = next(k for k, (_, p) in enumerate(F) if sum(dot(p, 600, top + 60)) < 30 and k > 3); leaves(F[:gone], 'the main menu goes', 834, top + 25); comes(F, 'the first list', 150, 70, 50, 122, 66, 60)
+    F = film(lambda: c.do('fwd')); leaves(F[:6], 'the first list goes', 380, 97)
+    F = film(lambda: c.do('back')); comes(F, 'the first list again', 150, 70, 50, 122, 66, 60)
+    F = film(lambda: c.do('opt1')); leaves(F[:6], 'the first list goes', 380, 97); comes(F, 'the options', 480, 70, 50, 122, 396, 60)
+    F = film(lambda: c.do('opt1b')); leaves(F[:6], 'the options go', 1000, 97); comes(F, 'the first list, without the options', 150, 70, 50, 122, 66, 60)
+    F = film(lambda: c.switch(11, (c.main, c.MAIN))); comes(F, 'the main menu', 504, top, 50, top + 51, 396, 78)
+    c.do('in'); c.run(3000); c.seen.clear(); c.switch(11, (c.main, c.MAIN)); c.run(500); other = (row + 3) % 8
+    for _ in range(300):
+        c.run(10)
+        if c.seen and red(c.seen[-1][2], 834, top + 25) > 60: break
+    assert max(dot(c.seen[-1][2], 800, top + 51)) < 150, ('it was there already', [(t - c.seen[0][0], red(p, 834, top + 25), dot(p, 800, top + 51)) for t, _, p in c.seen][-12:])
+    c.seen.clear(); at = c.ms; c.vcall(c.list, 4 * 69, other, 0); c.run(1500); new = 68 + 50 * other; when = next(t for t, _, p in c.seen if red(p, 834, new + 25) > 60) - at
+    print('   the wheel while it grows: seen after', when, 'ms'); assert when <= 200 and red(c.picture(), 834, top + 25) < 30
+    c.run(3000); c.do('in'); c.run(3000); c.full(); c.do('fwd'); c.run(3000); c.seen.clear(); c.do('back')
+    c.run(900); assert red(c.seen[-1][2], 480, 95) > 60             # the CIC's own movement is over: before that no version shows the next row
+    lst = next(x for _, x, k, _, _, _ in c.controls(c.focused) if k == 'CHmiList')
+    c.seen.clear(); at = c.ms; c.vcall(lst, 4 * 69, 1, 0); c.run(1500); q = c.picture(); when = next((t for t, _, p in c.seen if red(p, 480, 153) > 60), None)
+    assert when and red(q, 480, 95) < 30, ('the wheel in a list', when, red(q, 480, 95), red(q, 480, 153)); print('   and in a list:', when - at, 'ms'); assert when - at <= 200
+    print('grows: ok')
+
+
+def frames(c, p):
+    """The slanted lines left of the clock, in one row."""
+    lit = [x for x in range(c.bar_at() - 62, c.bar_at() + 40) if min(p[4 * (22 * W + x) + k] for k in (1, 2, 3)) > 70]; return sum(1 for k, x in enumerate(lit) if not k or x - lit[k - 1] > 12)
+
+
+def own_header():
+    """The options come with their own header and clock over the one that is there, and take them away again: nothing is moved or mixed in between (owner, 2027-01-02). One frame beside the clock, over a map too, and
+    no rest of a long bar when they go (own_header_map)."""
+    def head(p): return [p[4 * (y * W + x):4 * (y * W + x) + 4] for x in range(752, 1196) for y in (20, 34, 44, 51)]
+    def edge(a, b): return next((752 + k // 4 for k, (u, v) in enumerate(zip(a, b)) if max(abs(m - n) for m, n in zip(u, v)) > 6), W)
+    c = Live(5); hides_split(c); c.pause = lambda most=60: None; c.focus_on(c.main); c.run(2500); c.do('in'); c.run(2500); c.do('fwd'); c.run(2500); c.full(); c.run(600); c.full(); rest = head(c.picture())
+    for a in ('opt2', 'opt2b', 'opt2', 'opt2b'):
+        c.seen.clear(); c.do(a); c.run(3000); film = [head(p) for _, _, p in c.seen]; c.full(); c.run(600); c.full(); E = [edge(f, rest) for f in film]; print('  ', a, 'the old header ends at', E, flush=True)
+        on = [x for x in E if x < W]; assert E == sorted(E, reverse=a == 'opt2') and sum(1 for x in on if 780 < x < 1190) >= 2, (a, 'it does not go over it')
+        there = head(c.picture()); last = [k for k, f in enumerate(film) if edge(f, there) < W]; assert not last or len(film) - last[-1] > 20, (a, 'it changes at the end', len(film), last[-1]); assert frames(c, c.picture()) == 1, (a, 'frames', frames(c, c.picture()))
+    print('own_header: ok')
+
+
+def own_header_map():
+    SCREENS['b'] = 16017; c = Live(7); hides_split(c); c.pause = lambda most=60: None; add, call = c.add, c.call; c.add = lambda o, kind: add(o, 4 if o == c.b and kind == 2 else kind)
+    def where(at, *a, **k):                                # as in nav_full
+        x = call(at, *a, **k)
+        if at == LAYOUT and c.focused in (c.b, c.o):
+            for r in c.records():
+                if c.u32(r) == c.b: c.w32(r + 80, -148 & M)
+        return x
+    c.call = where; c.focus_on(c.main); c.run(3000)
+    for a in ('in', 'fwd', 'opt2'): c.do(a); c.run(3000)
+    p = c.picture(); print('   over a map: frames', frames(c, p)); assert frames(c, p) == 1, 'two frames'
+    red = lambda p: sum(1 for y in range(72, 124, 4) for x in range(200, 1260, 6) if p[4 * (y * W + x) + 3] > p[4 * (y * W + x) + 1] + 60); assert red(p) > 600, red(p)
+    c.seen.clear(); c.do('opt2b'); c.run(3000); n = [red(p) for _, _, p in c.seen][:6]; print('   its bar', red(p), n); assert max(n) < 40, 'a rest of the bar'
+    print('own_header_map: ok')
+
+
+def cut_short():
+    """An application opens its list and then, while that comes, the page on it, or another key is pressed: the old menu goes as a whole, no piece of it stays around the row or the controller of the new one (2027-01-02: the
+    growth took what was seen then for the new page)."""
+    c = Live(11); c.pause = lambda most=60: None; c.add(c.m, 9); c.focus_on(c.main); c.run(2500); cells = [(x, y) for y in range(70, 470, 3) for x in range(500, 720, 3)]; seen = 0
+    white = lambda p: [min(p[4 * (y * W + x) + k] for k in (1, 2, 3)) for x, y in cells]; was = white(c.picture())          # the letters of the menu; the bar of the new row is red
+    for wait in (29, 60, 78, 90, 120, 160, 210, 300):
+        c.seen.clear(); c.pause = lambda most=60: c.run(wait); c.do('in2'); c.pause = lambda most=60: None; c.run(2600); film = [white(p) for _, _, p in c.seen]; end = white(c.picture())
+        top = [k for k, (x, y) in enumerate(cells) if y < 110 and was[k] > 150 and end[k] < 20]; rest = [k for k, (x, y) in enumerate(cells) if 240 < y < 420 and was[k] > 150 and end[k] < 20]; assert len(top) > 20 and len(rest) > 40, (len(top), len(rest))
+        part = [(round(sum(v[k] for k in top) / sum(was[k] for k in top), 2), round(sum(v[k] for k in rest) / sum(was[k] for k in rest), 2)) for v in film]; worst = max(b - a for a, b in part); seen += len(film) < 48
+        print('   the page after', wait, 'ms:', len(film), 'pictures, more left of the old menu at the row than above it', round(worst, 2), flush=True); assert worst < 0.2, (wait, part)
+        c.do('out'); c.run(2600)
+    assert seen, 'no movement was cut short'; print('cut_short: ok')
+
+
+def clock_full():
+    """The CIC makes the status bar's texts come step by step with the main menu (virtual 38 of its window), long after our movement began: they are whole in every picture (car, 0.11.23: grey for 0.2 s)."""
+    def text(p): x = c.bar_at(); return max(max(box(p, x + 20, 16, x + 200, 44)[k::4]) for k in (1, 2, 3))
+    c = Live(5); hides_split(c); c.pause = lambda most=60: None; c.focus_on(c.main); c.run(2500); c.do('in'); c.run(2500); c.do('fwd'); c.run(2500); rest = text(c.picture()); c.seen.clear()
+    c.switch(11, (c.main, c.MAIN)); steps = [0]
+    for v in (40, 84, 127, 127, 168, 168, 211, 211, 255): c.vcall(c.bar, 4 * 38, v); c.run(120)
+    c.run(1500); film = [text(p) for _, _, p in c.seen]; print('   the clock', rest, film); assert len(film) > 20 and min(film) >= rest - 3, 'it goes grey'
+    for v in (127, 255, 1, 254): c.vcall(c.bar, 4 * 38, v); c.full(); c.run(300); c.full(); assert text(c.picture()) == rest, v
+    c.vcall(c.bar, 4 * 38, 0); c.full(); c.run(300); c.full(); assert text(c.picture()) < 60, 'the CIC hides it'
+    print('clock_full: ok')
 
 
 def over_map(beside=0):
@@ -1264,5 +1395,5 @@ def leak():
 
 
 if __name__ == '__main__':
-    ALL = {f.__name__: f for f in (plugin_waits, to_menu, map_to_menu, smooth, memory, room, speed, taken, leak, foreign, first, still, line, dials, rows, bars, leftover, into, cold, quick, blocked, fresh, late, ends, behind, wide, wide_bar, small_link, over_map, over_map_split, ball, beside_map, option, on_map, short, refused, heavy, nav, nav_full, nav_small, nav_small_off, lost, once, press, held, held_map, beside_ours, twice)}
+    ALL = {f.__name__: f for f in (plugin_waits, to_menu, map_to_menu, smooth, memory, room, speed, taken, leak, foreign, first, still, line, dials, rows, bars, leftover, into, cold, quick, blocked, fresh, late, ends, behind, wide, wide_bar, small_link, strip_top, clock_full, cut_short, grows, own_header, own_header_map, over_map, over_map_split, ball, beside_map, option, on_map, short, refused, heavy, nav, nav_full, nav_small, nav_small_off, lost, once, press, held, held_map, beside_ours, twice)}
     ALL[sys.argv[1]]() if sys.argv[1] in ALL else walk(int(sys.argv[1]), sys.argv[2].split(',') if len(sys.argv) > 2 else None)

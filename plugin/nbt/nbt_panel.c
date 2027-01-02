@@ -64,8 +64,9 @@ enum {
 enum { OPTIONS = 2 };                                   /* NbtSub.beside: the menu at the right, with a pill */
 enum { OTHERS = 8 };
 enum { FIRST = 3 };                                     /* p.slot of the first list of an application, which stands at x 0 */
-enum { PLAIN, LINKS, BANDS, EDGE, RINGS, LINES, FORMS, TOOLS, GLOW, HUB, PAGE, VOID, CLEAN, SMALL, OPTION, PUSH, SHEETS, WHEEL = SHEETS, SPLIT, BAR, TAIL, ALL_SHEETS };
+enum { PLAIN, LINKS, BANDS, EDGE, RINGS, LINES, FORMS, TOOLS, GLOW, HUB, PAGE, VOID, CLEAN, SMALL, OPTION, PUSH, SHEETS, WHEEL = SHEETS, SPLIT, BAR, TAIL, ROWS, ALL_SHEETS };
 
+enum { WAITS = 2 };                                     /* p.bare */
 static struct {
     int ready, failed, sheets;          /* ready: the sheets are there, and what every panel has is in them */
     int tries;
@@ -116,6 +117,8 @@ static struct {
     int lead_app;
     int menu_up, edges;                 /* the main menu is seen; panel_edges() of the last pass */
     int bar;                            /* the status bar paints itself */
+    int no_bar;                         /* the place of the status bar when there was no memory for its frame */
+    int bare;                           /* paint the panel in front without link, lines and bar: they come when its movement is over. WAITS: with its pill, as one that has no focus */
     struct { u32 window, id, lost, gone, gone_id; int x, row, width; } had;      /* the last bar; lost: since when the CIC has none there; gone: this one has to lose it now */
 } p = {0};
 
@@ -321,7 +324,7 @@ static void make_stub(int row)
     const int x = stub_at(row), to = stub_x(row);
     int k;
     for (k = 0; k < STUB_H; ++k) {
-        nbt_sub_link_line(&d, row, stub_y(row) + k < NBT_H ? stub_y(row) + k : NBT_H, x, x + STUB_W, line + to - x);
+        nbt_link_line(&d, 0, row, stub_y(row) + k < NBT_H ? stub_y(row) + k : NBT_H, x, x + STUB_W, line + to - x);
         put_row(&p.sheet[TOOLS].b, NBT_LABEL_H + k, to, to + STUB_W, line);
     }
     p.stub[slot(row)] = row;
@@ -343,7 +346,11 @@ static int is_line(const NbtSub *s) { return s->beside == 1 && !s->controller &&
 static int is_small(const NbtSub *s) { return s->whole || s->pill || (s->beside == OPTIONS && !s->controller); }
 static int small_of(const NbtSub *s) { return s->whole ? 1 : 2; }     /* which of the two SMALL has */
 static int pill_icon(const NbtSub *s) { return s->beside == OPTIONS && !s->controller ? s->app + NBT_APPS : s->pill ? s->app : NONE; }
-static int is_far(const NbtSub *s) { return s->beside || s->far || p.split; }     /* the back of the status bar is not above it */
+/* While the options are open the CIC has its clock 59 further right (GFXPOS 528 instead of 469, 0x8a58bb2): its frame goes with it (owner, 2027-01-02) */
+static int is_aside(int bar) { return bar > 752 + 20 && bar < 752 + 150; }
+static int bar_aside(void) { return !p.split && is_aside(status_bar_x()); }
+static void need_bar(void);
+static int is_far(const NbtSub *s) { return s->beside || s->far || p.split || bar_aside(); }     /* the back of the status bar is not above it */
 /* The parts of a row, without the application: each half of the controller has one arrow. */
 static NbtSub row_part(int row, int arrows, int push) { NbtSub s; memset(&s, 0, sizeof s); s.row = row; s.arrows = arrows; s.push = push; s.controller = 1; s.ring = push != 0; return s; }
 static void make_ring(int row, int arrows, int push, int at)
@@ -424,6 +431,11 @@ static int step(const NbtSub *want, int lines)
     if (pill_icon(want) != NONE && lines) need_pill(pill_icon(want));
     if (is_far(want) && p.clean[want->title != 0] != (want->title ? app : 0)) {      /* only the glow has a colour */
         if (lines) need_clean(want->title != 0, app);
+        return 1;
+    }
+    if (!bar_aside()) p.no_bar = 0;
+    else if (!p.sheet[BAR].surface && p.no_bar != status_bar_x()) {
+        if (lines) { need_bar(); if (!p.sheet[BAR].surface) p.no_bar = status_bar_x(); }          /* no memory: it is asked for once each time the options open */
         return 1;
     }
     s.title = 0;
@@ -620,6 +632,19 @@ static void paint_option(const NbtRect *dirty, int dx)
     if (p.weight == 256) copy(PLAIN, SOLID, dirty, 0, SOLID_X + dx, 0, NBT_W, NBT_H, SOLID_X + dx - PLAIN_X, 0);
     copy(OPTION, OVER_ANY /* a map may be below */, dirty, dx, OPTION_X, 0, OPTION_X + NBT_OPTION_W, NBT_H, 0, 0);
 }
+/* the back of the status bar alone, for its other places */
+static void need_bar(void)
+{
+    int y;
+    if (p.sheet[BAR].surface || chip_sheet(&p.sheet[BAR], STRIP_W, BAR_ROWS, 1) != 0) return;         /* without it the clock stands there as before */
+    before_making();
+    for (y = 0; y < BAR_ROWS; ++y) {
+        nbt_draw_status(&d, y, BACK_FROM, BACK_FROM + STRIP_W, (u32 *)(((size_t)row_room + 31u) & ~(size_t)31u) - BACK_FROM);
+        put_row(&p.sheet[BAR].b, y, 0, STRIP_W, (u32 *)(((size_t)row_room + 31u) & ~(size_t)31u));
+    }
+    p.made += STRIP_W * BAR_ROWS;
+    made();
+}
 /* The line beside a split screen */
 static void need_line(void)
 {
@@ -629,17 +654,14 @@ static void need_line(void)
     before_making();
     for (y = 0; y < NBT_H; ++y) { memcpy(row_room, d.split + y * NBT_SPLIT_W, NBT_SPLIT_W * 4); put_row(&p.sheet[SPLIT].b, y, 0, NBT_SPLIT_W, row_room); }
     p.made += NBT_SPLIT_W * NBT_H; p.line = 1;
-    if (chip_sheet(&p.sheet[BAR], STRIP_W, BAR_ROWS, 1) == 0) for (y = 0; y < BAR_ROWS; ++y) {      /* without it the clock stands there as before */
-        nbt_draw_status(&d, y, BACK_FROM, BACK_FROM + STRIP_W, (u32 *)(((size_t)row_room + 31u) & ~(size_t)31u) - BACK_FROM);
-        put_row(&p.sheet[BAR].b, y, 0, STRIP_W, (u32 *)(((size_t)row_room + 31u) & ~(size_t)31u));
-    }
+    need_bar();
     made();
 }
 /* It stands as far left of the clock as in its usual place: 679 for a window at 752 (car's log). */
 void panel_bar_back(const NbtRect *a)
 {
     const int x = status_bar_x() - (752 - BACK_FROM);
-    if (p.split && bar_on_title() && p.sheet[BAR].surface) refuse(chip_copy(&p.sheet[BAR], OVER, 256, a, x, 0, x + BACK_W, STATUS_H, 0, 0));
+    if (((p.split && bar_on_title()) || bar_aside()) && p.sheet[BAR].surface) refuse(chip_copy(&p.sheet[BAR], OVER, 256, a, x, 0, x + BACK_W, STATUS_H, 0, 0));
 }
 /* its ball: a pill at another place */
 static void paint_ball(const NbtRect *dirty, int dx, int how)
@@ -670,7 +692,10 @@ static void paint_clean(const NbtSub *s, const NbtRect *dirty, int dx)
     NbtRect a = *dirty;
     if (p.split) {                                      /* no clock on all of the screen: right of the sheet it is all the same */
         if (dx < 0) copy(CLEAN, SOLID, dirty, 0, CLEAN_X + CLEAN_W + dx, 0, CLEAN_X + CLEAN_W, STATUS_H, CLEAN_W + dx, 0);
-    } else if (s->far && a.x2 > FAR_X) a.x2 = FAR_X;
+    } else if (s->far && a.x2 > FAR_X) {
+        a.x2 = FAR_X;
+        if (bar_aside()) copy(CLEAN, SOLID, dirty, 0, CLEAN_X, 0, CLEAN_X + CLEAN_W, STATUS_H, 0, 0);            /* the frame of its usual place is in PLAIN */
+    }
     if (a.x1 < a.x2) copy(CLEAN, SOLID, &a, dx, CLEAN_X, 0, CLEAN_X + CLEAN_W, STATUS_H, 0, s->title ? CLEAN_H : 0);
 }
 /* PLAIN from x on. A panel at the left brings the background and the back of the status bar of another place: right of FAR_X it is that of its own. */
@@ -700,7 +725,7 @@ static void paint_push(const NbtSub *s, const NbtRect *dirty, int dx)
 }
 static void paint(const NbtSub *s, const NbtRect *dirty, int dx)
 {
-    const int row = s->row, small = is_small(s), controller = s->controller;
+    const int row = s->row, small = is_small(s), controller = s->controller && !p.bare;
     if (!is_option(s, dx)) ground_until(dirty->x2);
     chip_begin();
     if (is_line(s)) { paint_line(dirty, dx + NBT_SUB_X - CIC_SPLIT_X); return; }
@@ -733,13 +758,13 @@ static void paint(const NbtSub *s, const NbtRect *dirty, int dx)
         copy(LINKS, SOLID, dirty, dx, SOLID_X, LINK_Y, LINK_X + LINK_W, NBT_H, link_x(place_of(s)) + SOLID_X - LINK_X, 0);
     } else if (!small) {
         copy(EDGE, OVER_ANY, dirty, dx, EDGE_X, 0, SOLID_X, NBT_H, 0, 0);
-        if (!dx) copy(VOID, SOLID, dirty, dx, SOLID_X, RING_Y, SOLID_X + VOID_W, RING_Y + RING_H, 0, 0);
+        if (!dx || p.bare) copy(VOID, SOLID, dirty, dx, SOLID_X, RING_Y, SOLID_X + VOID_W, RING_Y + RING_H, 0, 0);
     }
     if (controller) paint_push(s, dirty, dx);
     if (s->title) copy(GLOW, SOLID, dirty, dx, GLOW_X, GLOW_Y, GLOW_X + GLOW_W, GLOW_Y + GLOW_H, 0, 0);
     if (is_far(s)) paint_clean(s, dirty, dx);
     if (!s->beside) panel_bar_back(dirty);
-    if (is_row(row)) {
+    if (is_row(row) && !p.bare) {
         const int y = band_y(row), h = band_h(row), at = band(row, s->width) * BAND_H, wide = s->far && dx < 0 && s->width > NBT_W - BAND_X, tail = wide && tail_of(s->width, dx), end = tail ? NBT_SUB_TAIL : wide || (dx < 0 && BAND_X + s->width <= LINES_X) ? LINES_X : NBT_W;        /* else the lines of the background go left with a short bar */
         copy(BANDS, SOLID, dirty, dx, BAND_X, y, end, y + h, 0, at);
         if (wide) copy(BANDS, SOLID, dirty, 0, end + dx, y, NBT_W, y + h, end + dx - BAND_X, at);        /* with the lines of the background that are there */
@@ -751,7 +776,7 @@ static void paint(const NbtSub *s, const NbtRect *dirty, int dx)
             copy(TOOLS, SOLID, dirty, dx, TOOL_X, y, TOOL_X + NBT_TOOL_W, y + NBT_TOOL_H < NBT_H ? y + NBT_TOOL_H : NBT_H, 0, NBT_LABEL_H);
             if (step > NBT_TOOL_H && y + step < NBT_H) copy(TOOLS, SOLID, dirty, dx, TOOL_X, y + NBT_TOOL_H, TOOL_X + NBT_TOOL_W, y + step, 0, NBT_LABEL_H + 8);
         }
-        paint_stub(dirty, dx, 0, NBT_H);
+        if (!p.bare) paint_stub(dirty, dx, 0, NBT_H);
     }
     if (p.pages) {
         int k;
@@ -792,6 +817,9 @@ typedef struct {
 } Look;
 typedef struct { Sheet *half[3]; int from; } Leaf;      /* a page as a picture, 1024 columns in two halves and, of a wider one, the tail; from: the column of the screen that its first one was */
 static struct {
+    int head;                           /* own_header() */
+    int stood;                          /* the movement came to its end: what is seen is the page that comes, without its controller. Another key cuts it short: then the new one is mixed in without it, before it grows: half */
+    int half;
     int on, mine, own, off, gone, timing, held, stopped;      /* mine: a pass of ours paints what the CIC has now; own: what is shown is ours; stopped: let_paint() */
     int stage, kind, begun, q, edge, sub, n, frames, news, waits, known, blind, watching, learnt;     /* learnt: painted so often for menus that were not known */    /* n: pictures of this step so far */
     u32 lock_us, show_us;                               /* of draw_us: until the chip was ours, and until the picture was taken */
@@ -816,6 +844,7 @@ static struct {
     Sheet *rest;                                        /* right of white */
     Sheet *base;                                        /* what lies below the page that turns */
     Sheet *part;                                        /* the split screen */
+    int bare;                                           /* the page that gets the focus comes with its pill alone (ControllerVisible 0): grow() */
     u32 others[OTHERS];                                 /* windows that are none of the menus: others() */
 } e;
 static void no_films(void) { if (!e.off) say("the chip does not do it: no movements"); e.off = 1; }
@@ -951,6 +980,7 @@ static NbtSub sub_of(u32 window, int shown)
     return s;
 }
 
+static int is_menu(const NbtSub *s) { return s->app == NBT_PILL_MENU; }       /* menu_sub() */
 static void need_left(void) { if (l.no || l.lines >= LEFT_LINES) return; while (left_step(LEFT_LINES)) { } made(); }
 static void need_hub(int arrows)                        /* the controller alone, with the arrows of this panel */
 {
@@ -961,6 +991,29 @@ static void need_hub(int arrows)                        /* the controller alone,
     while (!(p.hubs >> s.arrows & 1u) && step(&s, NBT_H)) { }
     made();
 }
+/* On a page that goes its light points to the row it had (ControllerRotation stays): the same picture with that row, but round, without the link. In the place of the one that points nowhere. */
+static void need_hub_of(const NbtSub *s)
+{
+    enum { MIDDLE = NBT_PILL_Y + NBT_PILL / 2, CENTRE = NBT_PILL_X + NBT_PILL / 2, ROUND = 59 /* the link comes out of it beyond that */ };
+    u32 *const line = (u32 *)(((size_t)row_room + 31u) & ~(size_t)31u), key[KEPT_KEY] = {'h'}, *of;
+    NbtSub one = row_part(s->row, s->arrows, 0);
+    int y, x, there = 0;
+    if (s->row == NBT_SUB_NO_ROW || is_menu(s)) { need_hub(s->arrows); return; }
+    memcpy(key + 6, &one, sizeof one);
+    of = kept(key, HUB_W, RING_H, &there);
+    before_making();
+    for (y = 0; y < RING_H; ++y) {
+        if (!there) {
+            const int v = RING_Y + y - MIDDLE;
+            nbt_sub_controller_line(&d, &one, RING_Y + y, HUB_X, HUB_X + HUB_W, line);
+            for (x = HUB_X; x < HUB_X + HUB_W; ++x) if ((x - CENTRE) * (x - CENTRE) + v * v > ROUND * ROUND) line[x] = 0;
+            if (of) memcpy(of + y * HUB_W, line + HUB_X, HUB_W * 4);
+        }
+        put_row(&p.sheet[HUB].b, y, s->arrows * HUB_W, (s->arrows + 1) * HUB_W, (there ? of + y * HUB_W : line + HUB_X) - s->arrows * HUB_W);
+    }
+    p.made += HUB_W * RING_H; p.hubs &= ~(1u << s->arrows);
+    made();
+}
 /* The controller hangs on its page (root_controller.panel) and goes with it. On a page that goes it shrinks to a half of its size (ControllerScale
  * 1 -> 0.5 by frame 8 of 30 a second, half sine in), then the pill takes its place at frames 8 to 9 (ControllerVisible, PillObjectFade). On the page
  * that gets the focus it is there from frame 1 on and grows from a half in 5 frames (on entering 0x100D). ControllerSize 150 -> 80, a switch in the
@@ -968,7 +1021,6 @@ static void need_hub(int arrows)                        /* the controller alone,
 enum { CHANGE, SWITCH, FORWARD, BACK, DEEPER, UP, OPEN, CLOSE };          /* e.kind */
 enum { AWAY_MS = 167 /* the main menu's controller */, HOLE_MS = 133 /* HoleMedium 1 -> 0, HoleSmall 0 -> 1 at frames 3 to 5 */, HOLE_BACK_MS = 150 /* back: at frames 4 to 5 */, PILL_MS = 267, PILL_IN_MS = 33, GROW_MS = 167 };
 /* The main menu goes behind its options like any page (mainmenutable3d 0x100D -> 0x1004), but its controller is gone at frame 5, and the pill there at 6. */
-static int is_menu(const NbtSub *s) { return s->app == NBT_PILL_MENU; }       /* menu_sub() */
 static int gone_ms(void) { return is_menu(&e.low) && (e.kind == OPEN || e.kind == CHANGE) ? AWAY_MS : PILL_MS; }
 /* how much of the pill is there: it comes on the last of the controller, or there would be a hole in between (owner's video 7495); NBT changes the one for the other within a frame */
 static int pill_in(int ms, int gone) { const int in = (ms - gone + PILL_IN_MS) * 256 / PILL_IN_MS; return in < 0 ? 0 : in < 256 ? in : 256; }
@@ -990,8 +1042,11 @@ static int menu_hub(const NbtRect *a, int left, float u, float scale, int weight
 {
     return card_paint(&p.sheet[HUB], OVER, weight, a, left, u, NBT_MENU_HUB / 2, scale * (float)NBT_MENU_HUB_ALL / (float)NBT_MENU_HUB, at * HUB_W + NBT_MENU_HUB / 2, NBT_MENU_HUB / 2);
 }
+static void page_pill(const NbtRect *a, int left, float u, int ms, int app, int weight);
+static const NbtSub *comer(void) { return e.kind == BACK || e.kind == UP || e.kind == CLOSE ? &e.low : &e.up; }        /* the page that gets the focus */
 static void page_hub(const NbtRect *a, int left, float u, int goes, int ms, int weight, int arrows)
 {
+    if (!goes && e.bare) { page_pill(a, left, u, PILL_MS, comer()->app, weight); return; }
     const int large = arrows & MENU_HUB, at = goes && ms < gone_ms() && !large ? tipped(arrows) : NONE;
     if (large) { if (!goes || ms < gone_ms()) off(menu_hub(a, left, u, hub_scale(goes, ms), weight, arrows - MENU_HUB)); return; }
     if (at != NONE) off(card_paint(&p.sheet[PUSH], OVER, weight, a, left, u, PUSH_H / 2, hub_scale(goes, ms), at, PUSH_H / 2));
@@ -1008,9 +1063,9 @@ static int over_map(void) { return e.wide && p.split_map ? OVER_ANY : OVER; }
 static void slide_hub(const NbtRect *a, int dx, int goes, int ms, int arrows, int app)
 {
     const int tip = goes && ms < PILL_MS ? tipped(arrows) : NONE, r = tip != NONE ? PUSH_H / 2 : HUB_R, from = tip != NONE ? tip - r : arrows * HUB_W;
-    const int half = (int)((float)r * hub_scale(goes, ms) + 0.5f), x = NBT_PILL_X + NBT_PILL / 2 + dx, y = NBT_PILL_Y + NBT_PILL / 2, in = goes ? pill_in(ms, PILL_MS) : 0;
+    const int half = (int)((float)r * hub_scale(goes, ms) + 0.5f), x = NBT_PILL_X + NBT_PILL / 2 + dx, y = NBT_PILL_Y + NBT_PILL / 2, in = goes ? pill_in(ms, PILL_MS) : e.bare ? 256 : 0;
     if (x - half >= NBT_W) return;
-    if (!goes || ms < PILL_MS) {
+    if (goes ? ms < PILL_MS : !e.bare) {
         NbtRect b = *a;
         chip_clip(&b);
         if (x + half <= NBT_W) off(chip_scale(&p.sheet[tip != NONE ? PUSH : HUB], over_map(), 256, from, 0, from + 2 * r, 2 * r, x - half, y - half, x + half, y + half));
@@ -1244,6 +1299,7 @@ enum { WIDE_MS = 200 /* a page of another width, a map: ours */,
        KEEP_X = 752 /* the status bar's texts begin here; left of it the title of a page may end */, HALF_W = 512, AIM_X = 256, BAND = 16 /* lines_from() */ };
 static const NbtRect ALL = {0, 0, NBT_W, NBT_H};
 int panel_moves(void) { return e.on || e.held; }
+int panel_bare(void) { return p.bare; }
 /* CPeer's movements of menus: kinds 5 to 17 (0x8963960, 0x8965a94). The others are the controller that gives way when it is pushed (0..3, 20..23), and small
  * things. 0 = none is on its way. */
 static u32 switching(void)
@@ -1451,7 +1507,7 @@ static void link_goes(const NbtSub *s)
 }
 enum { HOLE_W = NBT_FINE_X + NBT_FINE_W - SOLID_X };     /* so much of the small hole lies right of the edge */
 /* In the place of its controller the ring around it; or up to column small the small one of a page that goes, with the link of goes alone */
-static void leaf_no_hub(const Leaf *f, int small, const NbtSub *goes)
+static void leaf_no_hub(const Leaf *f, int small, const NbtSub *goes, int link)
 {
     enum { MIDDLE = NBT_PILL_Y + NBT_PILL / 2, STEP = 4, REACH = RING_Y + RING_H - MIDDLE < MIDDLE - RING_Y ? RING_Y + RING_H - MIDDLE : MIDDLE - RING_Y };
     const int x = SOLID_X + e.at, cut = x < f->from ? f->from - x : 0;         /* a page that begins left of the screen */
@@ -1460,8 +1516,8 @@ static void leaf_no_hub(const Leaf *f, int small, const NbtSub *goes)
         const int large = is_menu(goes), top = large ? BIG_Y1 : HOLE_Y1, end = large ? BIG_Y2 : HOLE_Y2;
         leaf_put(f, &p.sheet[PLAIN], SOLID_X - PLAIN_X, top, small - PLAIN_X, end, x, top);
         if (cut < HOLE_W) off(chip_onto(&l.panel, f->half[0], 256, SOLID_X - NBT_FINE_X + cut, HOLE_Y1, NBT_FINE_W, HOLE_Y2, at_half(f, 0) + x + cut - f->from, HOLE_Y1));
-        link_goes(goes);
-        if (e.linked) {
+        if (link) link_goes(goes);
+        if (link && e.linked) {
             const int from = top > e.link.y1 ? top : e.link.y1, to = end < e.link.y2 ? end : e.link.y2;
             if (from < to && cut < small - SOLID_X) off(chip_onto(e.linked, f->half[0], 256, e.link_x + SOLID_X + cut - LINK_X, from - e.link.y1, e.link_x + small - LINK_X, to - e.link.y1, at_half(f, 0) + x + cut - f->from, from));
         }
@@ -1513,12 +1569,151 @@ static int has_strip(const Look *k) { return k->kind != BESIDE && k->option && k
 enum { LEAD_X = 684 };                                  /* a split screen with the focus begins here: the light of its button */
 static int split_leads(int next) { const u32 front = next ? e.next.front : e.now.front; return front && front == p.split_window; }
 static int is_options(const NbtSub *s) { return s->app >= NBT_APPS && s->app < 2 * NBT_APPS; }         /* draw_options(), draw_turn() */
+/* ---- the bar, its lines and the link are gone with the first picture ----
+ * No state of NBT but 0x100D has them, and nothing takes them away slowly. The row without them: the CIC's texts and pictures on it are what differs from the bar as we have drawn it (nbt_kept.c has that), and they
+ * come on the background that is below. */
+enum { GONE_PARTS = 6 };
+static struct { int on, n, h, dx, x[GONE_PARTS + 1]; NbtRect at, link; } gone;      /* x: where its parts begin, of 256 columns at most */
+static u32 mixed(u32 seen, u32 bar, u32 below, int rest)        /* the bar that is seen through it, 0..256, for what is below */
+{
+    u32 out = 255u;
+    int i;
+    for (i = 8; i < 32; i += 8) {
+        const int c = (int)(seen >> i & 255u) + ((int)(below >> i & 255u) - (int)(bar >> i & 255u)) * rest / 256;
+        out |= (u32)(c < 0 ? 0 : c > 255 ? 255 : c) << i;
+    }
+    return out;
+}
+static u32 on_ground(u32 seen, u32 bar, u32 below, int edge)     /* edge: beside it the bar alone is seen */
+{
+    const int red = (int)(bar >> 24) - (int)(bar >> 8 & 255u), is = (int)(seen >> 24) - (int)(seen >> 8 & 255u);
+    int i;
+    if (red >= 16) {                                    /* the bar is red, all that the CIC writes is grey, black or white: what is red in it is the bar that shines through */
+        const int rest = is * 256 / red, green = (int)(seen >> 16 & 255u) - (int)(seen >> 8 & 255u) - ((int)(bar >> 16 & 255u) - (int)(bar >> 8 & 255u)) * rest / 256;
+        if (rest >= -12 && rest <= 256 && green <= 4 && green >= -4) return mixed(seen, bar, below, rest < 0 ? 0 : rest);
+    }
+    if (edge) {                                         /* as much of the bar as this colour allows */
+        int a = 0;
+        for (i = 8; i < 32; i += 8) {
+            const int b = (int)(bar >> i & 255u), c = (int)(seen >> i & 255u), part = c > b ? (c - b) * 256 / (255 - b) : c < b ? (b - c) * 256 / b : 0;
+            if (part > a) a = part;
+        }
+        return mixed(seen, bar, below, 256 - a);
+    }
+    return seen;
+}
+static void gone_open(const NbtSub *s, int dx, int hidden)       /* of the page that is seen, or of the one in the hidden buffer, dx from 330 */
+{
+    u32 *const line = (u32 *)(((size_t)row_room + 31u) & ~(size_t)31u), key[KEPT_KEY] = {'s'}, *bar;
+    Sheet *const t = &p.sheet[ROWS];
+    NbtSub only;
+    /* a long bar on a page that stands further left is painted in two pieces: paint_page() */
+    const int wide = dx < 0 && s->width > NBT_W - BAND_X, cut = wide ? (tail_of(s->width, dx) ? NBT_SUB_TAIL : LINES_X) + dx : NBT_W;
+    int y, k, there, x1 = BAND_X + dx, x2 = BAND_X + s->width + dx;
+    static u32 rows[3][256 + 8];                        /* this line, and those above and below it */
+    u32 *row[3], below[256];
+    memset(&gone, 0, sizeof gone);
+    if (!s->controller || !(is_row(s->row) || is_tool(s->row))) return;
+    gone.dx = dx;
+    gone.link.x1 = SOLID_X + dx; gone.link.x2 = (is_row(s->row) ? BAND_X : stub_at(s->row)) + dx;
+    gone.link.y1 = LINK_Y; gone.link.y2 = NBT_H; gone.on = 1;
+    if (!is_row(s->row)) return;
+    /* the bar as make_band() had it drawn: BAND_X .. NBT_W - 1 of a page at 330 */
+    memset(&only, 0, sizeof only);
+    only.row = s->row; only.width = s->width; only.moved = tail_of(s->width, dx);
+    gone.h = band_h(s->row);
+    key[2] = BAND_X; key[3] = (u32)band_y(s->row); key[4] = NBT_W; key[5] = key[3] + (u32)gone.h;
+    memcpy(key + 6, &only, sizeof only);
+    bar = kept(key, NBT_W - BAND_X, gone.h, &there);
+    if (!bar || !there || (!t->surface && chip_sheet(t, 256, SHEET_H, 1) != 0)) { gone.on = 0; return; }
+    if (x1 < 0) { gone.on = 0; return; }
+    if (x2 > e.room.x2) x2 = e.room.x2;
+    x2 = (x2 + 7) & ~7;
+    if (!wide && x2 > NBT_W + dx) x2 = NBT_W + dx;     /* the kept bar has no more columns */
+    gone.at.x1 = x1; gone.at.x2 = x2; gone.at.y1 = band_y(s->row); gone.at.y2 = gone.at.y1 + gone.h < NBT_H ? gone.at.y1 + gone.h : NBT_H;
+    for (gone.x[0] = x1; gone.x[gone.n] < gone.at.x2; ++gone.n) {
+        const int from = gone.x[gone.n], to = from + 256 < gone.at.x2 ? from + 256 : gone.at.x2;
+        if (gone.n == GONE_PARTS || (gone.n + 1) * gone.h > SHEET_H) { gone.on = gone.n = 0; return; }          /* no room for all of it: it goes with its page */
+        gone.x[gone.n + 1] = from < cut && to > cut ? cut : to;
+    }
+    for (k = 0; k < gone.n; ++k) {
+        const int from = gone.x[k], to = gone.x[k + 1];
+        off(hidden ? chip_take(t, from, gone.at.y1, to, gone.at.y2, 0, k * gone.h) : chip_take_seen(e.seen, t, from, gone.at.y1, to, gone.at.y2, 0, k * gone.h));
+    }
+    before_making();
+    only.row = NBT_SUB_NO_ROW; only.width = only.moved = 0;
+    for (k = 0; k < 3; ++k) row[k] = (u32 *)(((size_t)rows[k] + 31u) & ~(size_t)31u);
+    for (k = 0; k < gone.n; ++k) {
+        const int w = gone.x[k + 1] - gone.x[k], from = gone.x[k] - (gone.x[k] < cut ? dx : 0) - BAND_X, high = gone.at.y2 - gone.at.y1;
+        u32 *const out = line + 0;
+        int i;
+        get_row(&t->b, k * gone.h, 0, w, row[1]); memcpy(row[0], row[1], (size_t)w * 4);
+        for (y = 0; y < high; ++y) {
+            const u32 *const b = bar + y * (NBT_W - BAND_X) + from, *const over_ = y ? b - (NBT_W - BAND_X) : b, *const under = y + 1 < high ? b + (NBT_W - BAND_X) : b;
+            u32 *const turn = row[0];
+            if (y + 1 < high) get_row(&t->b, k * gone.h + y + 1, 0, w, row[2]); else memcpy(row[2], row[1], (size_t)w * 4);
+            nbt_sub_line(&d, &only, gone.at.y1 + y, BAND_X + from, BAND_X + from + w, below - BAND_X - from);
+#define BARE(line_, bar_, x_) (!(((line_)[x_] ^ (bar_)[x_]) & 0xffffff00u))
+            {
+                const u32 *const now = row[1], *const above = row[0], *const next = row[2];
+                memcpy(out, below, (size_t)w * 4);      /* nearly all of it */
+                for (i = 0; i < w; ++i) if ((now[i] ^ b[i]) & 0xffffff00u) out[i] = on_ground(now[i], b[i], below[i], (i && BARE(now, b, i - 1)) || (i + 1 < w && BARE(now, b, i + 1)) || BARE(above, over_, i) || BARE(next, under, i));
+            }
+#undef BARE
+            put_row(&t->b, k * gone.h + y, 0, w, out);
+            row[0] = row[1]; row[1] = row[2]; row[2] = turn;
+        }
+    }
+    p.made += (u32)((gone.at.x2 - x1) * gone.h);
+    made();
+}
+static void gone_paint(int weight, int link)                      /* over the page that is seen, in its place; the link is gone at once */
+{
+    int k;
+    if (!gone.on) return;
+    chip_begin();
+    if (link) {
+        enum { MIDDLE = NBT_PILL_Y + NBT_PILL / 2, ROUND = 66, STEP = 4 };
+        NbtRect r = gone.link;
+        int y, half = 0;
+        r.y2 = MIDDLE - ROUND; copy(PLAIN, SOLID, &r, gone.dx, SOLID_X, 0, NBT_W, NBT_H, SOLID_X - PLAIN_X, 0);
+        r.y1 = MIDDLE + ROUND; r.y2 = NBT_H; copy(PLAIN, SOLID, &r, gone.dx, SOLID_X, 0, NBT_W, NBT_H, SOLID_X - PLAIN_X, 0);
+        for (y = 1 - ROUND; y < ROUND; y += STEP) {     /* round it */
+            const int far = y < 0 ? -y - STEP : y;
+            for (half = far < 0 ? ROUND : half; half * half + (far > 0 ? far * far : 0) < ROUND * ROUND; ++half) { }
+            while (half && (half - 1) * (half - 1) + (far > 0 ? far * far : 0) >= ROUND * ROUND) --half;
+            r.x1 = gone.link.x1 + half; r.y1 = MIDDLE + y; r.y2 = r.y1 + STEP;
+            if (r.x1 < r.x2) copy(PLAIN, SOLID, &r, gone.dx, SOLID_X, 0, NBT_W, NBT_H, SOLID_X - PLAIN_X, 0);
+        }
+    }
+    for (k = 0; k < gone.n; ++k) off(chip_copy(&p.sheet[ROWS], weight == 256 ? SOLID : OVER, weight, &gone.at, gone.x[k], gone.at.y1, gone.x[k + 1], gone.at.y2, 0, k * gone.h));
+}
+/* An options menu comes with its own header and clock, which the CIC has further right, over the header that is there, and goes with them (owner, 2027-01-02): 0 = not so,
+ * 1 = there is no header below it in the same place, 2 = there is one: it lies still, under_take() */
+static int own_header(const Look *menu, const Look *other)
+{
+    if (!menu->open || other->open || p.split || e.wide || e.away || !menu->hole.y1 || !other->hole.y1 || !is_aside(menu->bar) || is_aside(other->bar)) return 0;
+    return other->bar > 0 && other->bar <= 752 + 20 ? 2 : 1;
+}
+static int clock_aside(void) { return !e.head && is_aside(e.now.bar); }
+static int head_end(void) { return clock_aside() ? e.now.bar : STATUS_X; }       /* of the header that goes with a page, when the clock stays */
 /* A page out of the picture that is seen, or the hidden one. small: it goes; status: the back of the status bar goes with it */
 static void leaf_page(Leaf *f, int seen, const NbtSub *s, int small, int status)
 {
     const Look *const k = seen ? &e.now : &e.next;
     const int beside = k->kind == BESIDE;
     leaf_take(f, seen, SOLID_X + e.at, NBT_W);
+    if (seen && s->controller && !is_menu(s)) {
+        int k;
+        gone_open(s, e.at, 0);
+        if (gone.on) leaf_put(f, &p.sheet[PLAIN], SOLID_X - PLAIN_X, gone.link.y1, gone.link.x2 - e.at - PLAIN_X, gone.link.y2, SOLID_X + e.at, gone.link.y1);
+        for (k = 0; gone.on && k < gone.n; ++k) leaf_put(f, &p.sheet[ROWS], 0, k * gone.h, gone.x[k + 1] - gone.x[k], k * gone.h + gone.at.y2 - gone.at.y1, gone.x[k], gone.at.y1);
+    }
+    if (!status && clock_aside()) {               /* the glow of its title shines up to the frame of the clock; that one is painted above it: bar_on_top() */
+        const int from = BACK_FROM - 3 + (seen ? e.now.bar - 752 : 0);
+        need_clean(1, is_menu(s) ? NBT_APPS : s->app % NBT_APPS); made();
+        leaf_put(f, &p.sheet[CLEAN], from - CLEAN_X, CLEAN_H, e.now.bar - CLEAN_X, CLEAN_H + STATUS_H, from, 0);
+    }
     if (e.over || (beside && k->over)) {         /* the status bar stands on its title, and does not go with the page */
         need_clean(0, 0); made();
         leaf_put(f, &p.sheet[PLAIN], SOLID_X - PLAIN_X, 0, CLEAN_X - PLAIN_X, STATUS_H, SOLID_X + e.at, 0);
@@ -1529,16 +1724,22 @@ static void leaf_page(Leaf *f, int seen, const NbtSub *s, int small, int status)
         if (e.away || (!beside && s == &e.up && e.kind != DEEPER && e.kind != UP)) leaf_put(f, &p.sheet[PLAIN], STRIP_X - PLAIN_X, STATUS_H, NBT_W - PLAIN_X, e.away ? NBT_H : LINES_Y, STRIP_X, STATUS_H);     /* slide() does not mix there */
     }
     if (beside) leaf_clear(f, split_leads(!seen) ? LEAD_X : NBT_SPLIT_BALL_X, 0, f->from + 2 * HALF_W, NBT_H);
-    else if (is_options(s) || e.away) { if (!status) leaf_clear(f, STATUS_X, 0, NBT_W, STATUS_H); }          /* it takes its lines with it: a page of its own that comes over the other one */
+    else if (is_options(s) || e.away) { if (!status) leaf_clear(f, head_end(), 0, NBT_W, STATUS_H); }          /* it takes its lines with it: a page of its own that comes over the other one */
     else {
-        if (!status) leaf_clear(f, STATUS_X, 0, NBT_W, STATUS_H);
+        if (!status) leaf_clear(f, head_end(), 0, NBT_W, STATUS_H);
         leaf_no_lines(f, has_strip(seen ? &e.now : &e.next) ? STRIP_X : NBT_W);
     }
-    if (s->controller) leaf_no_hub(f, is_menu(s) ? NBT_MENU_LINK_END : small ? TOOL_X : 0, s);
+    if (s->controller) leaf_no_hub(f, is_menu(s) ? NBT_MENU_LINK_END : small || (e.bare && !seen) ? TOOL_X : 0, s, (!e.bare || seen) && (is_menu(s) || !gone.on));
     chip_begin();
 }
 static int come(int ms) { return ms <= 0 ? 0 : ms >= COME_MS ? 256 : ms * 256 / COME_MS; }      /* contentAlpha 0 -> 1, nbt_tilt.c */
-static void need_hubs(void) { if (e.up.controller) need_hub(e.up.arrows); if (e.low.controller) need_hub(e.low.arrows); need_pill(e.low.app); need_pill(e.up.app); }
+static void need_hubs(void)
+{
+    const NbtSub *const in = comer(), *const out = in == &e.up ? &e.low : &e.up;
+    if (in->controller && !e.bare) need_hub(in->arrows);
+    if (out != in && out->controller && (e.bare || out->arrows != in->arrows)) need_hub_of(out); else if (out->controller) need_hub(out->arrows);
+    need_pill(e.low.app); need_pill(e.up.app);
+}
 static void keep(int x1, int y1, int x2, int y2) { NbtRect a; a.x1 = x1; a.y1 = y1; a.x2 = x2; a.y2 = y2; off(chip_keep(e.seen, &a)); chip_begin(); }
 
 /* ---- windows of the CIC that are none of its menus: a call, a warning, the parking pictures ----
@@ -1580,11 +1781,51 @@ static int other_page(void)                             /* a new one, as large a
 
 /* The status bar stands where it is. Else it lies in the header of a list that waits, before or after: it goes and comes with the menus. */
 static int bar_stays(void) { return !p.split && e.now.hole.y1 /* over a map it went dark with it */ && e.now.bar == e.next.bar && !(e.now.waits && e.next.waits && e.now.first != e.next.first) /* another list's header */; }
-/* Then it is above all that moves, and the title of a page that ended below it is gone. */
-static void bar_on_top(void)
+/* The options that wait at the right reach up beside it. They go or come: from there on the header is not what it was; else NBT_W. The CIC has its bar 59 further
+ * right while the options are open (0x8a58bb2), so it does not stay then; not where a map has its own bar, or while it stands at the right itself. */
+static int bar_end(void)
 {
-    copy(PLAIN, SOLID, &ALL, 0, STATUS_X, 0, KEEP_X, STATUS_H, STATUS_X - PLAIN_X, 0);
-    keep(KEEP_X, 0, NBT_W, STATUS_H);
+    return has_strip(&e.now) != has_strip(&e.next) && !p.split && e.now.hole.y1 && e.next.hole.y1 && e.now.bar < KEEP_X + WAIT_X / 2 ? STRIP_X : NBT_W;
+}
+/* Then it is above all that moves, and the title of a page that ended below it is gone. Right of it: as it is seen, or the background, with the options that stand there */
+static void under_take(int seen)                        /* the header without the options: of the picture that is seen, or of the hidden one */
+{
+    Sheet *const t = &p.sheet[TAIL];
+    int x, i;
+    if (e.head != 2) return;
+    if (!t->surface && chip_sheet(t, 256, SHEET_H, 1) != 0) { e.head = 1; return; }
+    for (i = 0, x = KEEP_X; x < NBT_W; x += 256, ++i) {
+        const int end = x + 256 < NBT_W ? x + 256 : NBT_W;
+        off(seen ? chip_take_seen(e.seen, t, x, 0, end, STATUS_H, 0, i * STATUS_H) : chip_take(t, x, 0, end, STATUS_H, 0, i * STATUS_H));
+    }
+    chip_begin();
+}
+static void under_paint(int dx)                         /* as far as the options at dx leave it free */
+{
+    const int end = dx == OPTION_FAR ? STRIP_X : SOLID_X + dx < NBT_W ? SOLID_X + dx : NBT_W;
+    NbtRect a;
+    int x, i;
+    if (e.head != 2 || end <= STATUS_X) return;
+    a.x1 = STATUS_X; a.y1 = 0; a.x2 = end; a.y2 = STATUS_H;
+    copy(PLAIN, SOLID, &a, 0, STATUS_X, 0, KEEP_X, STATUS_H, STATUS_X - PLAIN_X, 0);
+    for (i = 0, x = KEEP_X; x < end; x += 256, ++i) off(chip_copy(&p.sheet[TAIL], SOLID, 256, &a, x, 0, x + 256 < NBT_W ? x + 256 : NBT_W, STATUS_H, 0, i * STATUS_H));
+}
+enum { AS_SEEN, EMPTY, WAITING };
+static void bar_on_top(int right)
+{
+    const int end = right != AS_SEEN ? bar_end() : NBT_W;
+    const NbtRect top = {STRIP_X, 0, NBT_W, STATUS_H};
+    if (clock_aside()) {                          /* its frame stands further right, and the glow of a title that goes shines up to it */
+        if (p.sheet[BAR].surface) off(chip_copy(&p.sheet[BAR], OVER, 256, &ALL, e.now.bar - (752 - BACK_FROM), 0, e.now.bar, STATUS_H, 0, 0));
+        keep(e.now.bar, 0, end, STATUS_H);
+    } else {
+        copy(PLAIN, SOLID, &ALL, 0, STATUS_X, 0, KEEP_X, STATUS_H, STATUS_X - PLAIN_X, 0);
+        keep(KEEP_X, 0, end, STATUS_H);
+        if (is_aside(e.next.bar) && p.sheet[BAR].surface) off(chip_copy(&p.sheet[BAR], OVER, 256, &ALL, BACK_FROM, 0, STATUS_X, STATUS_H, 0, 0));       /* the page that comes has none there */
+    }
+    if (end == NBT_W) return;
+    copy(PLAIN, SOLID, &ALL, 0, end, 0, NBT_W, STATUS_H, end - PLAIN_X, 0);
+    if (right == WAITING) { need_option(); copy(OPTION, OVER, &top, OPTION_FAR, OPTION_X, 0, OPTION_X + NBT_OPTION_W, NBT_H, 0, 0); }
 }
 /* ---- from the picture that is seen to another one ----
  * That one is taken from the hidden buffer. Then each of the two buffers goes there by itself: a little more of it over what the buffer shows already. */
@@ -1610,10 +1851,266 @@ static void veil(const NbtRect *hole, int end, int weight)
     off(chip_alpha(&l.panel, part >= BLACK_X ? BLACK_X : part < 0 ? STEPS : part, NBT_H, &a));
 }
 /* columns x1..x2-1 of the picture that comes */
-static void aims_copy(int how, int w, int x1, int y1, int x2, int y2)
+static void aims_part(int how, int w, int x1, int y1, int x2, int y2)
 {
     leaf_copy(&aims.right, how, w, &ALL, 0, x1 > AIM_X ? x1 : AIM_X, y1, x2, y2);
     if (aims.left && x1 < AIM_X) off(chip_copy(aims.left, how, w, &ALL, x1, y1, x2 < AIM_X ? x2 : AIM_X, y2, x1, y1));
+}
+/* ---- the controller, the link and the bar come when the movement is over ----
+ * On entering 0x100D (selectiontable3d, mainmenutable3d, table3d, optiontable3d: the same), hung on the end of the movement (HmiMain3D 0x8a6616a), frames of 30 a second: the pill goes at 1 and the controller
+ * is there, growing from a half by 5; the bar after 150 ms, at once; LinkEstablishing 0 at 5 -> 1000 at 23: a white head draws the link and both lines of the bar (fx_cursor_link). LinkLength 500, the corner
+ * of the link at 250 of these, a line is 250 long whatever its width; the head reaches 100 to each side. A small button has the link alone. */
+enum { BAR_MS = 150, LINK_MS = 600, CORNER_AT = 250, LINE_END = 500, HEAD = 100, GROW_TOP = 4, GROW_LOW = 4 /* the rows of the lines; what shines between them is the bar's */, KEPT_LINES = 336, KEPT_HEAD = 400, HEAD_W = 64, HEAD_H = 8, MENU_RIM = 92, RIM = 77, MENU_DISC = 82, DISC = 63 /* nbt_draw_link_open() */, PILL_Y = NBT_PILL_Y + NBT_PILL / 2 };
+static struct {
+    int on, poked, settled, focus, at_row, band, row, len;      /* poked: a key, or the wheel (the CIC has another row): all of it is there at once; settled: its own steps are over; focus: row of the main menu; at_row: of the list; row: there is a link; len: from the middle of the controller to its corner */
+    int cx, rim, disc, x, y;                            /* its middle, its radius with the edge of the hole and without; the corner */
+    int menu, line, dx, hub, linked;                         /* whose link it is, at a page so far from 330; hub: the place of its controller in HUB; linked: 1 = link_open() has it, -1 = no room */
+    int grey;                                           /* the row that is seen has no focus yet: gone has it as it will be */
+    NbtRect spare[2], link;                             /* around controller and link, and the bar: change() leaves them alone; of the link outside of the controller */
+} g;
+static void aims_less(int k, int how, int w, int x1, int y1, int x2, int y2)
+{
+    const NbtRect *const r = &g.spare[k];
+    if (x1 >= x2 || y1 >= y2) return;
+    if (k > 1) { aims_part(how, w, x1, y1, x2, y2); return; }
+    if (r->x1 >= x2 || r->x2 <= x1 || r->y1 >= y2 || r->y2 <= y1) { aims_less(k + 1, how, w, x1, y1, x2, y2); return; }
+    aims_less(k + 1, how, w, x1, y1, x2, r->y1);
+    aims_less(k + 1, how, w, x1, r->y2, x2, y2);
+    if (y1 < r->y1) y1 = r->y1;
+    if (y2 > r->y2) y2 = r->y2;
+    aims_less(k + 1, how, w, x1, y1, r->x1, y2);
+    aims_less(k + 1, how, w, r->x2, y1, x2, y2);
+}
+static void aims_copy(int how, int w, int x1, int y1, int x2, int y2) { aims_less(g.on ? 0 : 2, how, w, x1, y1, x2, y2); }
+/* What is seen has the pill yet: where does the other picture have its controller, its link and its bar? */
+static void gone_open(const NbtSub *s, int dx, int hidden);
+static void gone_paint(int weight, int link);
+static int at_of(const Look *k);
+static int at_rest(const Look *k) { return (k->kind == LISTS || k->kind == BESIDE) && !k->pages && !k->open ? -NBT_SUB_X : at_of(k); }        /* an application's first list stands at 0 */
+static NbtSub menu_sub(int at);
+static int panel_row(void) { return p.lead && record_of(p.lead_id, p.lead) ? (int)(R32(p.lead - CIC_PANEL_WINDOW + CIC_PANEL_ROW) & 255u) : NONE; }
+static int grow_open(void)
+{
+    const int menu = e.next.menu && !e.next.open, dx = menu ? menu_dx() : at_rest(&e.next);
+    const NbtSub s = menu ? e.up : sub_of(front_of(&e.next), 0);
+    Sheet *const t = &p.sheet[TAIL];
+    u32 *const line = (u32 *)(((size_t)row_room + 31u) & ~(size_t)31u);
+    NbtRect *const u = &g.spare[0], *const b = &g.spare[1];
+    int i, x, y;
+    memset(&g, 0, sizeof g);
+    if ((!menu && !s.controller) || (!t->surface && chip_sheet(t, 256, SHEET_H, 1) != 0)) return 0;
+    g.menu = menu; g.line = menu ? d.focus : s.row; g.dx = dx;
+    g.focus = d.focus; g.at_row = panel_row(); g.cx = NBT_PILL_X + NBT_PILL / 2 + dx; g.rim = menu ? MENU_RIM : RIM; g.disc = menu ? MENU_DISC : DISC;
+    if (g.cx <= 0) return 0;                            /* a page over a map: it has none on the screen */
+    if (menu) {
+        const NbtRect band = menu_band();
+        g.band = g.row = d.focus >= 0;
+        *b = band; b->x1 = NBT_MENU_LINK_END + dx; b->x2 = MENU_END + dx; b->y2 = b->y1 + 53; g.x = b->x1; g.y = b->y2 - 2;
+    } else {
+        g.band = is_row(s.row); g.row = g.band || is_tool(s.row);
+        y = band_y(s.row);
+        b->x1 = NBT_SUB_SPLIT - 1 + dx; b->x2 = BAND_X + s.width + dx; b->y1 = y; b->y2 = y + band_h(s.row) - 2;
+        g.x = b->x1; g.y = b->y2 - 2;
+        if (!g.band && g.row) { g.x = stub_at(s.row) + dx; g.y = y + NBT_TOOL_H; }
+    }
+    if (b->x2 > e.room.x2) b->x2 = e.room.x2;
+    if (b->y2 > NBT_H) b->y2 = NBT_H;
+    if (!g.band) memset(b, 0, sizeof *b);
+    u->x1 = g.cx - g.rim; u->x2 = g.cx + g.rim; u->y1 = PILL_Y - g.rim; u->y2 = PILL_Y + g.rim;
+    if (g.row) {
+        const int ax = g.x - g.cx, ay = g.y - PILL_Y, far = ay < 0 ? -ay : ay;
+        NbtRect *const k = &g.link;
+        for (g.len = ax; g.len * g.len < ax * ax + ay * ay; ++g.len) { }
+        if (g.len > CORNER_AT) g.len = CORNER_AT;
+        k->x1 = g.cx + (g.rim - 14) * ax / g.len - 10; k->x2 = g.x + 4;            /* its width, and its tip */
+        x = (g.rim - 14) * far / g.len;
+        k->y1 = ay < 0 ? g.y - 8 : PILL_Y + x - 8; k->y2 = ay < 0 ? PILL_Y - x + 8 : g.y + 8;
+        if (k->y2 > NBT_H) k->y2 = NBT_H;
+        if (u->x2 < k->x2) u->x2 = k->x2;
+        if (u->y1 > k->y1) u->y1 = k->y1;
+        if (u->y2 < k->y2) u->y2 = k->y2;
+        if (g.band && u->x2 > b->x1 + 4) u->x2 = b->x1 + 4;
+        if (k->x2 > u->x2) k->x2 = u->x2;
+    }
+    if (u->x1 < 0) u->x1 = 0;
+    if (b->x1 < 0) b->x1 = 0;
+    if (u->x2 - u->x1 > 256 || u->y2 - u->y1 > KEPT_LINES) return 0;
+    /* what it grows out of: the picture that is seen there, and the lines of the row without the bar's */
+    off(chip_take_seen(e.seen, t, u->x1, u->y1, u->x2, u->y2, 0, 0));
+    for (i = 0, x = b->x1; x < b->x2; x += 256, ++i) {
+        const int end = x + 256 < b->x2 ? x + 256 : b->x2;
+        off(chip_take_seen(e.seen, t, x, b->y1, end, b->y1 + GROW_TOP, 0, KEPT_LINES + i * GROW_TOP));
+        off(chip_take_seen(e.seen, t, x, b->y2 - GROW_LOW, end, b->y2, 0, KEPT_LINES + 4 * GROW_TOP + i * GROW_LOW));
+    }
+    /* the head for the lines of the bar: white */
+    before_making();
+    for (y = 0; y < HEAD_H; ++y) {
+        static const unsigned char LINE[HEAD_H] = {0, 53, 255, 255, 53, 0, 0, 0};      /* as the shader draws a line of the bar */
+        for (x = 0; x < HEAD_W; ++x) {
+            int a = x < HEAD_W / 2 ? x : HEAD_W - 1 - x;
+            a = a * 255 / (HEAD_W / 2 - 1);
+            a = a * LINE[y] / 255;
+            line[x] = 0xffffff00u | (u32)a;
+        }
+        put_row(&t->b, KEPT_HEAD + y, 0, HEAD_W, line);
+    }
+    p.made += HEAD_W * HEAD_H;
+    made();
+    if (menu) { const NbtSub hub = menu_sub(0); g.hub = hub.arrows - MENU_HUB; } else { need_hub_of(&s); g.hub = s.arrows; }
+    if (e.kind == BACK && g.band) { gone_open(&s, dx, 1); g.grey = gone.on; }
+    g.on = 1;
+    return 1;
+}
+static void before(const NbtRect *r) { const NbtRect *const u = &g.spare[0]; off(chip_copy(&p.sheet[TAIL], SOLID, 256, r, u->x1, u->y1, u->x2, u->y2, 0, 0)); }
+static void there(int x1, int y1, int x2, int y2) { if (x1 < x2 && y1 < y2) aims_part(SOLID, 256, x1, y1, x2, y2); }
+/* The controller as it will be, so large: as on a page that goes */
+static void grow_hub(float scale)
+{
+    const int from = g.hub * HUB_W, size = g.menu ? NBT_MENU_HUB : 2 * HUB_R, half = (int)(scale * (float)(g.menu ? NBT_MENU_HUB_ALL / 2 : HUB_R) + 0.5f);
+    if (half > g.cx) return;
+    chip_clip(&ALL);
+    off(chip_scale(&p.sheet[HUB], OVER, 256, from, 0, from + size, size, g.cx - half, PILL_Y - half, g.cx + half, PILL_Y + half));
+    chip_begin();
+}
+/* The link while it is drawn. fx_cursor_link: it is seen up to the place "at" along it, and around that, HEAD to each side, it is whiter the nearer: what lies ahead is seen as much as it is white.
+ * So the head has the form of the link itself. Kept of the last picture, in the sheet of the row without its bar: what is below the link, and the link three times: with its colour, with half of the white added to it,
+ * and with all of it. The chip cannot add, it goes from the one to the next. */
+enum { LINK_W_MOST = 128, LINK_H_MOST = 256 };
+static void link_open(void)
+{
+    const NbtRect *const k = &g.link;
+    const int w = k->x2 - k->x1, h = k->y2 - k->y1, ax = g.x - g.cx, ay = g.y - PILL_Y, from = k->x1 - g.dx;
+    u32 *const link = (u32 *)(((size_t)row_room + 31u) & ~(size_t)31u);
+    static u32 last[LINK_W_MOST + 8], low[LINK_W_MOST + 8], white[LINK_W_MOST + 8], middle[LINK_W_MOST + 8];
+    u32 *const is = (u32 *)(((size_t)last + 31u) & ~(size_t)31u), *const below = (u32 *)(((size_t)low + 31u) & ~(size_t)31u), *const bright = (u32 *)(((size_t)white + 31u) & ~(size_t)31u), *const half = (u32 *)(((size_t)middle + 31u) & ~(size_t)31u);
+    Sheet *const t = &p.sheet[ROWS];
+    int x, y, c;
+    g.linked = -1;
+    if (w <= 0 || h <= 0 || w > LINK_W_MOST || h > LINK_H_MOST || (!t->surface && chip_sheet(t, 256, SHEET_H, 1) != 0)) return;
+    off(chip_take(t, k->x1, k->y1, k->x2, k->y2, 0, 0));
+    before_making();
+    for (y = 0; y < h; ++y) {
+        const int v = k->y1 + y - PILL_Y;
+        int good = -1;
+        get_row(&t->b, y, 0, w, is);
+        nbt_link_line(&d, g.menu, g.line, k->y1 + y, from, from + w, link - from);
+        for (x = 0; x < w; ++x) {
+            const int u = k->x1 + x - g.cx, tip = u > ax - 6 && v > ay - 6 && v < ay + 6;          /* there the line of the bar begins */
+            int a = (int)(link[x] & 255u);
+            u32 out = is[x] | 255u;
+            if (a) {                                    /* the controller is in this picture, too: the link comes out of it */
+                const int far = u * u + v * v, off_ = u * ay - v * ax;
+                if (far < (g.disc - 3) * (g.disc - 3) || (far < (g.disc + 2) * (g.disc + 2) && (off_ > 5 * g.len || off_ < -5 * g.len))) a = 0;
+            }
+            bright[x] = half[x] = 0;
+            if (!a) link[x] = 0;
+            else {
+                bright[x] = 0xffffff00u | (u32)a;
+                for (half[x] = (u32)a, c = 8; c < 32; c += 8) { const u32 b = (link[x] >> c & 255u) + 128u; half[x] |= (b < 255u ? b : 255u) << c; }
+                if (a > 160) continue;                  /* too little is seen of what is below */
+                for (out = 255u, c = 8; c < 32; c += 8) {
+                    const int b = ((int)(is[x] >> c & 255u) * 255 - (int)(link[x] >> c & 255u) * a) / (255 - a);
+                    out |= (u32)(b < 0 ? 0 : b > 255 ? 255 : b) << c;
+                }
+            }
+            if (tip) continue;
+            below[x] = out;
+            if (x - good > 1) {                         /* between what is at its two sides */
+                int i;
+                for (i = good + 1; i < x; ++i) for (below[i] = 255u, c = 8; c < 32; c += 8) {
+                    const int n = (int)(out >> c & 255u), m = good < 0 ? n : (int)(below[good] >> c & 255u);
+                    below[i] |= (u32)(m + (n - m) * (i - good) / (x - good)) << c;
+                }
+            }
+            good = x;
+        }
+        for (x = good + 1; x < w; ++x) below[x] = good < 0 ? is[x] : below[good];
+        put_row(&t->b, y, 0, w, below);
+        put_row(&t->b, y, LINK_W_MOST, LINK_W_MOST + w, link - LINK_W_MOST);
+        put_row(&t->b, LINK_H_MOST + y, 0, w, bright);
+        put_row(&t->b, LINK_H_MOST + y, LINK_W_MOST, LINK_W_MOST + w, half - LINK_W_MOST);
+    }
+    p.made += (u32)(w * h * 4);
+    made();
+    g.linked = 1;
+}
+static void link_piece(int white /* halves of it */, int weight, int from, int to, int high)       /* its columns or its lines from .. to - 1 */
+{
+    const NbtRect *const k = &g.link;
+    const int x = high ? 0 : from - k->x1, y = high ? from - k->y1 : 0;
+    if (weight > 0 && from < to) off(chip_copy(&p.sheet[ROWS], OVER, weight, &ALL, k->x1 + x, k->y1 + y, high ? k->x2 : to, high ? to : k->y2, x + (white < 2 ? LINK_W_MOST : 0), y + (white ? LINK_H_MOST : 0)));
+}
+static void link_paint(int at)
+{
+    enum { STEP = 4 };
+    const NbtRect *const k = &g.link;
+    const int ax = g.x - g.cx, ay = g.y - PILL_Y, high = ay * ay >= ax * ax, way = high ? ay : ax, zero = high ? PILL_Y : g.cx, begin = high ? k->y1 : k->x1, end = high ? k->y2 : k->x2;
+    int i, whole = end, until = begin;                  /* where the head is not any more: in one piece */
+    if (!g.linked) link_open();
+    if (g.linked < 0 || at >= CORNER_AT + HEAD) return;                /* the last picture has it */
+    off(chip_copy(&p.sheet[ROWS], SOLID, 256, &ALL, k->x1, k->y1, k->x2, k->y2, 0, 0));
+    for (i = begin; i < end; i += STEP) {
+        const int to = i + STEP < end ? i + STEP : end, t = CORNER_AT - g.len + (2 * i + STEP - 2 * zero) * g.len / (2 * way), far = t < at ? at - t : t - at, hl = far < HEAD ? 256 - far * 256 / HEAD : 0;
+        const int more = hl > 128, next = more ? 2 * hl - 256 : 2 * hl, all = t <= at ? 256 : hl;            /* so much of the next one over this one; all: how much is seen of both */
+        if (!hl) { if (t <= at) { if (i < whole) whole = i; until = to; } continue; }
+        link_piece(more, all == 256 ? 256 : all * (256 - next) / (256 - all * next / 256), i, to, high); link_piece(more + 1, all * next / 256, i, to, high);
+    }
+    link_piece(0, 256, whole, until, high);
+}
+/* What is left of its circle changes with all that is around it: change() */
+static void corners(const NbtRect *u)
+{
+    enum { STEP = 8 };
+    int y, half;
+    if (aims.seen > 0) for (y = u->y1; y < u->y2; y += STEP) {
+        const int a = y - PILL_Y, b = a + STEP, far = a >= 0 ? a : b <= 0 ? -b : 0;
+        for (half = 0; half * half + far * far < g.rim * g.rim; ++half) { }
+        if (u->x1 < g.cx - half) aims_part(aims.seen < 256 ? OVER : SOLID, aims.seen, u->x1, y, g.cx - half, y + STEP < u->y2 ? y + STEP : u->y2);
+    }
+}
+static int grow(int ms)                                 /* 0 = all of it is there */
+{
+    const NbtRect *const u = &g.spare[0], *const b = &g.spare[1];
+    const int at = ms <= GROW_MS ? 0 : (ms - GROW_MS) * 1000 / LINK_MS, wide = b->x2 - b->x1, middle = b->x1 + wide * (at - CORNER_AT) / CORNER_AT;
+    int i, x;
+    /* The CIC's own movement may go on a little longer than ours, and its steps ask for everything: these are forgotten, all is painted once more at the end. */
+    if (switching() || !g.settled) { areas_forget(); g.settled = !switching(); }
+    if (g.focus != d.focus || g.at_row != panel_row()) g.poked = 1;
+    if (g.poked || (at >= (g.band ? LINE_END + HEAD : CORNER_AT + HEAD)) || (!g.row && ms >= GROW_MS)) {
+        there(u->x1, u->y1, u->x2, u->y2); there(b->x1, b->y1, b->x2, b->y2);
+        return 0;
+    }
+    before(u);
+    if (ms < GROW_MS) corners(u);
+    if (ms >= GROW_MS) {
+        there(u->x1, u->y1, u->x2, u->y2);
+        if (g.row) link_paint(at);
+    } else if (ms >= PILL_IN_MS) grow_hub(hub_scale(0, ms));
+    if (g.band) {
+        const int end = at <= CORNER_AT ? b->x1 : middle < b->x2 ? middle : b->x2, half = wide * HEAD / CORNER_AT;
+        if (ms >= BAR_MS) there(b->x1, b->y1 + GROW_TOP, b->x2, b->y2 - GROW_LOW);
+        else if (g.grey) gone_paint(ms >= CROSS_MS ? 256 : 80, 0);
+        there(b->x1, b->y1, end, b->y1 + GROW_TOP); there(b->x1, b->y2 - GROW_LOW, end, b->y2);
+        for (i = 0, x = b->x1; x < b->x2; x += 256, ++i) {
+            const int from = x > end ? x : end, to = x + 256 < b->x2 ? x + 256 : b->x2;
+            if (from >= to) continue;
+            off(chip_copy(&p.sheet[TAIL], SOLID, 256, b, from, b->y1, to, b->y1 + GROW_TOP, from - x, KEPT_LINES + i * GROW_TOP));
+            off(chip_copy(&p.sheet[TAIL], SOLID, 256, b, from, b->y2 - GROW_LOW, to, b->y2, from - x, KEPT_LINES + 4 * GROW_TOP + i * GROW_LOW));
+        }
+        if (at > CORNER_AT - HEAD) {
+            chip_clip(b);
+            off(chip_scale(&p.sheet[TAIL], OVER, 256, 0, KEPT_HEAD, HEAD_W, KEPT_HEAD + HEAD_H, middle - half, g.y - 3, middle + half, g.y - 3 + HEAD_H));
+            for (i = 0; i <= 8; ++i) {                  /* the upper one comes out of nothing in its first 64 pixels */
+                NbtRect part = *b;
+                part.x1 += 8 * i; if (i < 8) part.x2 = part.x1 + 8;
+                if (part.x1 >= middle + half || part.x2 <= middle - half || part.x1 >= b->x2) continue;
+                chip_clip(&part);
+                off(chip_scale(&p.sheet[TAIL], OVER, i < 8 ? 32 * i + 16 : 256, 0, KEPT_HEAD, HEAD_W, KEPT_HEAD + HEAD_H, middle - half, b->y1 - 1, middle + half, b->y1 - 1 + HEAD_H));
+            }
+            chip_begin();
+        }
+    }
+    return 1;
 }
 /* The map in the page that is seen goes dark. The hidden buffer is needed for that: what it had is kept until the film begins. */
 static int go_dark(int ms)
@@ -1622,6 +2119,7 @@ static int go_dark(int ms)
     const int q = ms >= VEIL_MS ? 256 : ms * 256 / VEIL_MS;
     if (!e.begun) { aim(1); e.kept = 1; }
     if (aims.sid[0] != sid && aims.sid[1] != sid) { const int i = aims.sid[0] != 0; aims.sid[i] = sid; aims.q[i] = 0; keep(0, 0, NBT_W, NBT_H); }
+    if (!e.begun && e.now.kind == LISTS) { const NbtSub s = sub_of(front_of(&e.now), 1); gone_open(&s, at_rest(&e.now), 0); gone_paint(256, 1); }
     if (e.hole.y1) veil(&e.hole, NBT_W, q);
     else {                                              /* with the clock and the scale that lie on it */
         const int i = aims.sid[0] == sid ? 0 : 1, w = aims.q[i] >= 256 ? 256 : (q - aims.q[i]) * 256 / (256 - aims.q[i]);
@@ -1642,7 +2140,7 @@ static int change(int ms, int whole)                    /* 0 = it is there */
     int w, how;
     if (aims.sid[i] != sid) {
         aims.sid[i] = sid; aims.q[i] = aims.seen; keep(0, 0, NBT_W, NBT_H);
-        if (still) bar_on_top();
+        if (still) bar_on_top(AS_SEEN);
         const int end = was.x2 < is.x2 ? was.x2 : is.x2;
         if (was.x1 < side && is.x1 < side) aims_copy(SOLID, 256, was.x1 > is.x1 ? was.x1 : is.x1, was.y1 > is.y1 ? was.y1 : is.y1, end < side ? end : side, NBT_H);        /* the map before and after: what lies on it does not go over the map to another place */
     }
@@ -1651,6 +2149,7 @@ static int change(int ms, int whole)                    /* 0 = it is there */
         const int map = how != SOLID && e.next.kind == BESIDE && p.split_map, end = map ? MAP_X : NBT_W;       /* there our picture is transparent: no mixing; black comes over a menu that was there, the map's own scale stays */
         if (how != SOLID && is.x1 < was.x1 && is.x1 < side) veil(&is, was.x1 < side ? was.x1 : side, 256 - q);
         aims_copy(how, w, 0, 0, still ? STATUS_X : end, STATUS_H);
+        if (still && bar_end() < NBT_W) aims_copy(how, w, bar_end(), 0, end, STATUS_H);
         aims_copy(how, w, 0, STATUS_H, end, NBT_H);
         if (map && e.now.kind != BESIDE && !e.wide) { chip_begin(); off(chip_scale(&l.panel, OVER, w, BLACK_X, 0, BLACK_X + 8, NBT_H, MAP_X, 0, NBT_W, NBT_H)); }
         aims.q[i] = q;
@@ -1661,10 +2160,11 @@ static int change(int ms, int whole)                    /* 0 = it is there */
 
 /* before and after */
 static int strip_stays(void) { return has_strip(&e.now) && has_strip(&e.next); }
-/* The options menu at the right, below the header */
+/* The options menu at the right, below the header; with its top when the clock goes with the menus: not where a map has its own bar up there */
+static int strip_top(void) { return bar_stays() || !e.now.hole.y1 || !e.next.hole.y1 ? STATUS_H : 0; }
 static void paint_strip(void)
 {
-    const NbtRect below = {STRIP_X, STATUS_H, NBT_W, NBT_H};
+    const NbtRect below = {STRIP_X, strip_top(), NBT_W, NBT_H};
     need_option();
     copy(OPTION, OVER, &below, OPTION_FAR, OPTION_X, 0, OPTION_X + NBT_OPTION_W, NBT_H, 0, 0);
 }
@@ -1676,7 +2176,7 @@ static void grounds(const NbtRect *r, int n)
     if (fresh()) { ground_with(&ALL, bar); if (strip_stays()) paint_strip(); return; }
     for (; n > 0; --n, ++r) if (r->x1 < r->x2 && r->y1 < r->y2) {
         ground_with(r, bar);
-        if (r->x2 > STRIP_X && r->y2 > STATUS_H && strip_stays()) paint_strip();
+        if (r->x2 > STRIP_X && r->y2 > strip_top() && strip_stays()) paint_strip();
     }
 }
 
@@ -1704,7 +2204,7 @@ static NbtSub menu_sub(int at)                          /* the main menu as a pa
 static void draw_ring(int ms)
 {
     enum { X = NBT_PILL_X + NBT_PILL / 2, Y = NBT_PILL_Y + NBT_PILL / 2, R = NBT_MENU_HUB_ALL / 2 };
-    const int fine = NBT_FINE_X + e.at, coarse = fine + NBT_FINE_W, left = ms >= AWAY_MS ? 0 : 256 - ms * 256 / AWAY_MS;
+    const int fine = NBT_FINE_X + e.at, coarse = fine + NBT_FINE_W, left = 0;
     NbtRect ring = {PRESS_X + e.at, BIG_Y1, SIDE_END + e.at, BIG_Y2}, band = menu_band();
     int y1, y2;
     menu_link_rows(&y1, &y2);
@@ -1724,6 +2224,28 @@ static void draw_ring(int ms)
     page_pill(&ring, 0, 0.0f, ms, e.low.app, 256);
     if (band.x1 < band.x2) { ground(&band); off(menu_bar_goes(&band, left)); }
 }
+/* The dark of a panel and its lines, turned; not right of end: elsewhere the background is black, and there is nothing to darken */
+static void panel_turned(const NbtRect *a, float behind, int weight, int end)
+{
+    const int fine = NBT_FINE_X + NBT_FINE_W, last = fine + NBT_COARSE_N * NBT_COARSE;
+    NbtRect left = *a, lines = *a;
+    if (left.x2 > end) left.x2 = end;
+    if (lines.x1 < LINES_X) lines.x1 = LINES_X;
+    if (lines.y1 < LINES_Y) lines.y1 = LINES_Y;
+    off(tilt_strips(&l.panel, &l.ends, OVER, weight, &left, behind, SOLID_X, fine, SOLID_X - NBT_FINE_X, 1, 16));
+    off(tilt_strips(&l.panel, &l.ends, OVER, weight, &left, behind, fine, last, NBT_FINE_W, NBT_COARSE, SMOOTH));
+    if (lines.x1 < lines.x2 && lines.y1 < lines.y2) off(tilt_strips(&l.panel, 0, OVER, weight, &lines, behind, fine, last, NBT_FINE_W, NBT_COARSE, SMOOTH));
+}
+/* the edge of a page that is turned, with the large hole or with the small one */
+static void edge_turned(const NbtRect *a, int left, float u, int weight, int small)
+{
+    if (small && has_small()) {
+        off(card_box(&p.sheet[EDGE], OVER, weight, a, left, u, EDGE_X, 0, SOLID_X, HOLE_Y1, 0, 0));
+        off(card_box(&l.panel, OVER, weight, a, left, u, EDGE_X, HOLE_Y1, SOLID_X, HOLE_Y2, EDGE_X - NBT_FINE_X, HOLE_Y1));
+        off(card_box(&p.sheet[EDGE], OVER, weight, a, left, u, EDGE_X, HOLE_Y2, SOLID_X, NBT_H, 0, HOLE_Y2));
+    } else if (left) off(left_strips(&p.sheet[EDGE], 0, OVER, weight, a, u, EDGE_X, SOLID_X, 0, 1, COARSE));
+    else off(tilt_paint(&p.sheet[EDGE], OVER, weight, a, u, EDGE_X, SOLID_X, 0));
+}
 static void draw_in(int ms)
 {
     const int clock = ms - IN_MS, seen = clock <= 0 ? 0 : ms >= IN_TEXT_MS ? 256 : clock * 256 / (IN_TEXT_MS - IN_MS), list = !e.next.menu && !e.next.pages;
@@ -1735,7 +2257,12 @@ static void draw_in(int ms)
         swing_at(0, ms, &at);
         r[0] = ALL; r[0].x2 = MENU_END;
         grounds(r, 1);
-        off(menu_turned(&ALL, at, seen, 1));
+        if (e.bare && seen > 0) {                       /* a page like all others: with the small hole and its pill */
+            panel_turned(&ALL, at, seen, NBT_LEFT);
+            edge_turned(&ALL, 0, at, seen, 1);
+            off(menu_turned(&ALL, at, seen, -1));
+            page_pill(&ALL, 0, at, PILL_MS, NBT_PILL_MENU, seen);
+        } else off(menu_turned(&ALL, at, seen, 1));
         return;
     }
     swing_at(list || e.at, ms, list ? &u : &at);
@@ -1749,7 +2276,7 @@ static void draw_in(int ms)
     if (seen <= 0) return;
     if (list) {
         off(left_strips(&p.sheet[PAGE], 0, OVER, seen, &ALL, u, SOLID_X, FAR_X + NBT_SUB_X, 0, 1, COARSE));
-        off(left_strips(&p.sheet[EDGE], 0, OVER, seen, &ALL, u, EDGE_X, SOLID_X, 0, 1, COARSE));
+        edge_turned(&ALL, 1, u, seen, e.bare && e.up.controller);
         if (e.up.controller) page_hub(&ALL, 1, u, 0, clock, seen, e.up.arrows);
         return;
     }
@@ -1760,7 +2287,7 @@ static void draw_in(int ms)
         page_pill(&ALL, 1, u, 10000, l.app, seen);
     }
     off(tilt_paint(&p.sheet[PAGE], OVER, seen, &e.room, at, SOLID_X, NBT_W, 0));
-    off(tilt_paint(&p.sheet[EDGE], OVER, seen, &e.room, at, EDGE_X, SOLID_X, 0));
+    edge_turned(&e.room, 0, at, seen, e.bare && e.up.controller);
     if (e.up.controller) page_hub(&e.room, 0, at, 0, clock, seen, e.up.arrows);
 }
 static int draw_change(int ms)
@@ -1772,7 +2299,7 @@ static int draw_change(int ms)
             Leaf f = page_leaf();
             if (e.next.menu) e.up = menu_sub(0); else { e.up = sub_of(front_of(&e.next), 0); e.low = e.up; need_hubs(); }
             if (e.next.menu || e.next.pages) { leaf_page(&f, 0, &e.up, 0, 0); if (!e.at) leaf_clear(&f, STRIP_X, 0, NBT_W, NBT_H); chip_begin(); }
-            else { const int at = e.at; e.at = -NBT_SUB_X; leaf_take(&f, 0, SOLID_X - NBT_SUB_X, FAR_X); if (e.up.controller) leaf_no_hub(&f, 0, 0); e.at = at; chip_begin(); }
+            else { const int at = e.at; e.at = -NBT_SUB_X; leaf_take(&f, 0, SOLID_X - NBT_SUB_X, FAR_X); if (e.up.controller) leaf_no_hub(&f, e.bare ? TOOL_X : 0, &e.up, 0); e.at = at; chip_begin(); }
         }
         if (e.now.menu && !e.now.open && e.menu == menu_look()) { e.low = menu_sub(!e.up.arrows); link_goes(&e.low); need_pill(e.low.app); e.sub = RING; }        /* else a direct key: the CIC has gone to the row of its application, and the button that is seen is another one */
     }
@@ -1782,17 +2309,21 @@ static int draw_change(int ms)
         return 1;
     }
     if (e.sub == OUT) {
-        if (e.n <= 0) {                                 /* where it goes: the background, and what does not go with the menu */
+        const int first = e.n <= 0;
+        int more;
+        if (first) {                                 /* where it goes: the background, and what does not go with the menu */
             grounds(&ALL, 1);
-            if (bar_stays()) bar_on_top();
+            if (bar_stays()) bar_on_top(EMPTY);
             if (e.at) split_above();
             aim(0); e.start = now_us() - 16000u; ms = 16; e.n = 0;
         }
-        if (!change(ms, OUT_MS)) { e.sub = IN; e.n = -1; e.start = now_us() - (u32)IN_MS * 1000u; }
+        more = change(ms, OUT_MS);
+        if (first && !e.now.menu) { const NbtSub s = sub_of(front_of(&e.now), 1); gone_open(&s, at_rest(&e.now), 0); gone_paint(256, 1); }
+        if (!more) { e.sub = IN; e.n = -1; e.start = now_us() - (u32)IN_MS * 1000u; }
         return 1;
     }
     draw_in(ms);
-    if (bar_stays()) bar_on_top();
+    if (bar_stays()) bar_on_top(EMPTY);
     return ms < ((!e.next.menu && !e.next.pages) || e.at ? IN_LIST_MS : IN_END_MS);
 }
 
@@ -1844,14 +2375,14 @@ static void leaf_solid(const Leaf *f, int dx, int end, int top)         /* nothi
 }
 static void slide(const Leaf *f, int dx, int ms, int goes, const NbtSub *s, int status)
 {
-    const int small = s->controller && goes && ms >= HOLE_MS && has_small(), x = SOLID_X + e.at, move = dx - e.at, top = status ? 0 : STATUS_H, how = over_map();
+    const int small = s->controller && (goes ? ms >= HOLE_MS : e.bare) && has_small(), x = SOLID_X + e.at, move = dx - e.at, top = status ? 0 : STATUS_H, how = over_map();
     const NbtRect *const a = &e.room;
     NbtRect head = *a;                                  /* beside a status bar that stays nothing of it */
     head.y2 = STATUS_H;
-    if (!status) head.x2 = STATUS_X;
+    if (!status) head.x2 = head_end();
     if (e.split) leaf_copy(f, OVER, 256, a, move, x, 0, x + 2 * HALF_W, NBT_H);        /* its end is transparent, for the ball of the split screen */
     else {
-        if (!status) leaf_copy(f, OVER, 256, &head, move, x, 0, STATUS_X - move, STATUS_H);
+        if (!status) leaf_copy(f, OVER, 256, &head, move, x, 0, head_end() - move, STATUS_H);
         if (is_options(s) || e.away) leaf_copy(f, SOLID, 256, a, move, x, top, NBT_W, NBT_H); else leaf_solid(f, move, NBT_W, top);
     }
     if (s->whole || small) {
@@ -1905,7 +2436,7 @@ static int draw_turn(int ms)
 {
     const int back = e.kind == BACK, menu = back ? e.now.open : e.next.open, clock = ms - TURN_FROM;
     const int alone = !back && menu && (e.now.waits || e.wide);     /* the list that waits goes with the white, and the status bar in its header */
-    const int status = !menu || p.split || e.wide || alone || e.away, below = !p.split && !e.wide && !alone && !e.away;          /* it comes and goes with the page; it lies below it */
+    const int status = !menu || p.split || e.wide || alone || e.away || e.head, below = !p.split && !e.wide && !alone && !e.away && e.head != 1;          /* it comes and goes with the page; it lies below it */
     NbtRect r[2], left;
     float u;
     int goes, dx;
@@ -1913,6 +2444,7 @@ static int draw_turn(int ms)
         e.up = sub_of(front_of(back ? &e.now : &e.next), back); e.low = sub_of(back ? e.next.first : e.now.first, !back);
         if (menu) e.up.app += NBT_APPS;                 /* its button has the icon of an options menu */
         need_hubs();
+        under_take(!back);
         e.flat = with_tail(page_leaf()); leaf_page(&e.flat, back, &e.up, back, status);
         if (e.wide && back) part_take(1, menu_lend_links());
         e.sub = 0;
@@ -1931,6 +2463,7 @@ static int draw_turn(int ms)
     if (!back && ms < TURN_MS) {                        /* the list alone, in its place */
         const int q = clock <= 0 ? 0 : clock * 256 / (TURN_MS - TURN_FROM), w = (q - e.q) * 256 / (256 - e.q), end = alone ? NBT_W : TEXTS_END;
         keep(0, 0, e.n ? end : NBT_W, NBT_H);
+        if (!e.n && e.low.controller) { gone_open(&e.low, -NBT_SUB_X, 0); gone_paint(256, 1); }
         if (w > 0) { leaf_copy(&e.white, OVER, w, &e.room, 0, 0, 0, alone ? REST_X : end, NBT_H); if (alone) off(chip_copy(e.rest, OVER, w, &e.room, REST_X, 0, NBT_W, NBT_H, 0, 0)); e.q = q; }
         if (e.low.controller) { leaf_copy(&e.white, SOLID, 256, &e.room, 0, 0, HUB_Y1, HUB_END, HUB_Y2); page_hub(&e.room, 1, 0.0f, 1, 0, 256, e.low.arrows); }
         return 1;
@@ -1946,30 +2479,21 @@ static int draw_turn(int ms)
         if (n > 1 && r[1].x1 < r[1].x2) ground_with(r + 1, below);
     }
     left = e.room; if (!e.split && SOLID_X + dx < left.x2) left.x2 = SOLID_X + dx;
-    first_draw(&left, u, u == 0.0f && (back ? clock >= HOLE_BACK_MS : clock < HOLE_MS), COARSE);
+    first_draw(&left, u, u == 0.0f && (back ? clock >= HOLE_BACK_MS && !e.bare : clock < HOLE_MS), COARSE);
     if (e.low.controller) page_hub(&left, 1, u, !back, clock, 256, e.low.arrows);
     if (!back) page_pill(&left, 1, u, e.low.controller ? clock : 10000, l.app, 256);
     /* a page takes the status bar with it, as the CIC does (0x8a58aa0); it does not go with the options menu, whose header comes from below it */
     if (e.part) { part_paint(1, clock); goes |= clock < PART_IN_MS; }
+    under_paint(dx);
     if (menu) slide_option(dx, clock, back, status); else slide(&e.flat, dx, clock, back, &e.up, status);
     if (strip_stays()) paint_strip();
-    if (!status) bar_on_top();
+    if (!status) bar_on_top(dx == OPTION_FAR ? WAITING : EMPTY);
     return goes;
 }
 /* The dark of a page and its edge, so far behind, on what is there; small: with the ring of a page that has gone (HoleMedium 1 -> 0, HoleSmall 0 -> 1). */
 static void shell(const NbtRect *a, float behind, int contents, int end, int small)
 {
-    /* the dark of its panel stays (PanelObjectFade does not change 0x100D <-> 0x1004, 0x100C); PAGE has it, too, and goes */
-    if (contents < 256 && has_small()) {
-        const int fine = NBT_FINE_X + NBT_FINE_W, last = fine + NBT_COARSE_N * NBT_COARSE;
-        NbtRect left = *a, lines = *a;                  /* elsewhere the background is black: nothing to darken */
-        if (left.x2 > NBT_LEFT) left.x2 = NBT_LEFT;
-        if (lines.x1 < LINES_X) lines.x1 = LINES_X;
-        if (lines.y1 < LINES_Y) lines.y1 = LINES_Y;
-        off(tilt_strips(&l.panel, &l.ends, OVER, 256, &left, behind, SOLID_X, fine, SOLID_X - NBT_FINE_X, 1, 16));
-        off(tilt_strips(&l.panel, &l.ends, OVER, 256, &left, behind, fine, last, NBT_FINE_W, NBT_COARSE, SMOOTH));
-        if (lines.x1 < lines.x2 && lines.y1 < lines.y2) off(tilt_strips(&l.panel, 0, OVER, 256, &lines, behind, fine, last, NBT_FINE_W, NBT_COARSE, SMOOTH));
-    }
+    if (contents < 256 && has_small()) panel_turned(a, behind, 256, NBT_LEFT);         /* it stays (PanelObjectFade does not change 0x100D <-> 0x1004, 0x100C); PAGE has it, too, and goes */
     if (contents > 0) {                                 /* PAGE begins with the page, or with the screen, and has 1024 columns of it */
         const int x = SOLID_X + e.low_at > 0 ? SOLID_X : -e.low_at;
         off(tilt_strips(&p.sheet[PAGE], 0, OVER, contents, a, behind, x, e.away ? x + 2 * HALF_W : end, 0, 1, 24));
@@ -2010,7 +2534,7 @@ static void pages_below(void)
         off(chip_copy(e.base, SOLID, 256, &a, from, 0, from + HALF_W, NBT_H, 0, 0));
         a.x1 = from + HALF_W;
     }
-    ground_with(&a, !p.split && !e.wide && !e.away);
+    ground_with(&a, !p.split && !e.wide && !e.away && !clock_aside());
     if (a.x1 < HALF_W && (!p.split || e.wide)) first_at_rest(&a);         /* it ends far left of there */
     else if (e.split && is_first_behind(&e.next)) first_behind(&a);
     if (e.edge && !e.split && !e.away) shell(&a, 1.0f, 0, NBT_W, 1);
@@ -2030,22 +2554,27 @@ static void lower(int back, int ms, int from, int gone)      /* back: from is wh
     int unused;
     if (e.wide && back) a.x2 = NBT_SPLIT_SOLID;         /* there it will end */
     tilt_at(back, ms, &behind, &unused);
-    shell(&a, behind, contents, strip_stays() ? STRIP_X : NBT_W, is_menu(&e.low) || (!back && e.low.controller && clock >= HOLE_MS));
+    shell(&a, behind, contents, strip_stays() ? STRIP_X : NBT_W, is_menu(&e.low) || (e.low.controller && (back ? e.bare : clock >= HOLE_MS)));
     if (e.low.controller) { page_hub(&e.room, 0, behind, !back, clock, 256, e.low.arrows); if (!back) page_pill(&e.room, 0, behind, clock, e.low.app, 256); }
 }
-/* A page in its place, so much of it */
-static void flat_page(int weight, int ms, const NbtSub *s)
+/* A page in its place, so much of it; goes: it loses the focus */
+static void flat_page(int weight, int ms, const NbtSub *s, int goes)
 {
+    const int small = s->controller && (goes ? ms >= HOLE_MS : e.bare) && has_small();
     const int end = strip_stays() ? STRIP_X : NBT_W;
     if (weight <= 0) return;
     if (weight > 256) weight = 256;
     if (weight == 256 && !e.split && !e.away && has_strip(&e.now) == has_strip(&e.next)) { leaf_copy(&e.flat, OVER, 256, &e.room, 0, SOLID_X, 0, end, STATUS_H); leaf_solid(&e.flat, 0, end, STATUS_H); }
     else leaf_copy(&e.flat, OVER, weight, &e.room, 0, SOLID_X + e.at, 0, end, NBT_H);
     p.weight = weight;
-    copy(EDGE, OVER, &e.room, e.at, EDGE_X, 0, SOLID_X, NBT_H, 0, 0);
+    copy(EDGE, OVER, &e.room, e.at, EDGE_X, 0, SOLID_X, small ? HOLE_Y1 : NBT_H, 0, 0);
+    if (small) {
+        off(chip_copy(&l.panel, OVER, weight, &e.room, EDGE_X + e.at, HOLE_Y1, SOLID_X + e.at, HOLE_Y2, EDGE_X - NBT_FINE_X, HOLE_Y1));
+        copy(EDGE, OVER, &e.room, e.at, EDGE_X, HOLE_Y2, SOLID_X, NBT_H, 0, HOLE_Y2);
+    }
     p.weight = 256;
     tilt_beside(e.at, e.at, e.split);
-    if (s->controller) page_hub(&e.room, 0, 0.0f, 0, ms, weight, s->arrows);
+    if (s->controller) { page_hub(&e.room, 0, 0.0f, goes, ms, weight, s->arrows); if (goes) page_pill(&e.room, 0, 0.0f, ms, s->app, weight); }
     tilt_beside(e.low_at, e.at, e.split);
 }
 /* The split screen lies above the pages: they are seen up to its line, all of the rest is as it was. */
@@ -2064,7 +2593,7 @@ static void two_pages(const NbtSub *turned, int turned_seen, const NbtSub *other
     leaf_page(&f, turned_seen, turned, turned_seen, e.away);
     e.at = at;
     e.flat = with_tail(lent_leaf());
-    leaf_page(&e.flat, other_seen, other_, small, e.wide || e.away);
+    leaf_page(&e.flat, other_seen, other_, small, e.wide || e.away || e.head);
 }
 static int draw_deeper(int ms)
 {
@@ -2076,8 +2605,8 @@ static int draw_deeper(int ms)
     }
     pages_below();
     lower(0, ms, DEEPER_FROM, GONE);
-    flat_page((ms - COMES_MS) * 256 / (THERE - COMES_MS), ms - COMES_MS, &e.up);
-    if (!p.split && !e.away) bar_on_top();
+    flat_page((ms - COMES_MS) * 256 / (THERE - COMES_MS), ms - COMES_MS, &e.up, 0);
+    if (!p.split && !e.away) bar_on_top(EMPTY);
     return ms < BEHIND_MS;
 }
 static int draw_up(int ms)
@@ -2086,12 +2615,12 @@ static int draw_up(int ms)
     if (!e.begun) {
         e.low = sub_of(front_of(&e.next), 0); e.up = sub_of(front_of(&e.now), 1); e.edge = e.next.pages > 1;
         need_hubs();
-        two_pages(&e.low, 0, &e.up, 1, 0);
+        two_pages(&e.low, 0, &e.up, 1, 1);
     }
     pages_below();
     lower(1, ms, UP_FROM + GONE_MS / 2, 0);
-    flat_page(256 - (ms - UP_FROM) * 256 / GONE_MS, 10000, &e.up);
-    if (!p.split && !e.away) bar_on_top();
+    flat_page(256 - (ms - UP_FROM) * 256 / GONE_MS, ms, &e.up, 1);
+    if (!p.split && !e.away) bar_on_top(EMPTY);
     return ms < FLAT_AGAIN_MS;
 }
 /* The options menu, which slides over the list or the main menu, or away from it; that one goes behind it like any other page (optiontable3d). */
@@ -2110,6 +2639,8 @@ static int draw_options(int ms)
             else e.low = menu_sub(!e.up.arrows);
             need_pill(e.low.app);
         }
+        if (clock_aside()) { need_clean(0, 0); made(); }
+        under_take(!back);
         two_pages(&e.low, !back, &e.up, back, back);
         if (e.wide) part_take(back, menu_lend_links());         /* after link_goes(), which has its picture there */
     }
@@ -2117,8 +2648,9 @@ static int draw_options(int ms)
     pages_below();
     lower(back, ms, back ? CLOSE_FROM + MENU_OUT_MS / 2 : from, BEHIND_MS);
     if (e.wide) part_paint(back, ms - from);
-    slide_option(dx, ms - from, back, p.split || e.wide || e.away);
-    if (!p.split && !e.wide && !e.away) bar_on_top();
+    under_paint(dx);
+    slide_option(dx, ms - from, back, p.split || e.wide || e.away || e.head);
+    if (!p.split && !e.wide && !e.away && !e.head) bar_on_top(dx == OPTION_FAR ? WAITING : EMPTY);
     return ms < (back ? FLAT_AGAIN_MS : MENU_MS);
 }
 
@@ -2189,6 +2721,7 @@ static void accept(const Look *k) { e.now = *k; e.known = 1; others(e.others); m
 /* What is seen is the picture of the menus as they are; the hidden buffer gets it, too: a step of the CIC may show it as it is. */
 static void film_over(void)
 {
+    e.bare = p.bare = g.on = 0;
     static const int xywh[4] = {0, 0, NBT_W, NBT_H};
     const u32 windows = nbt_hmi(CIC_WINDOW_MGR, 0, 0, 0, 0);
     e.on = e.held = 0; let_paint(1);
@@ -2222,13 +2755,20 @@ static void film_room(const Look *k)
 }
 static const short FROM[] = {0, 0, TURN_FROM, TURN_FROM, DEEPER_FROM, UP_FROM, OPEN_FROM, CLOSE_FROM};         /* of a kind */
 static int at_of(const Look *k) { return k->open ? k->option_x - NBT_SUB_X : k->pages ? k->page_x - NBT_SUB_X : k->kind == BESIDE ? CIC_BESIDE_X - NBT_SUB_X : 0; }
+/* Does what comes have a controller that was not there? Then its page is painted without it: grow(). */
+static int comes_bare(const Look *k)
+{
+    if (!e.known || e.off || e.now.kind == NOTHING) return 0;
+    return (switching() && is_new()) || kind_of(&e.now, k) != SWITCH || (k->kind >= LISTS && e.now.kind == k->kind && front_of(k) != front_of(&e.now));        /* what comes may not be known before it is painted: all_of_it() when that was wrong */
+}
+static void all_of_it(Look *k) { if (e.bare) { e.bare = 0; paint_new(k); } }
 static void film_begin(const Look *k)                   /* the hidden buffer has the new picture */
 {
     e.held = 0;
     film_room(k);
-    if (e.off || !e.seen || !p.sheet[PAGE].surface || !has_small() || chip_screens(e.seen) != 0) { film_show(k); return; }
+    if (e.off || !e.seen || !p.sheet[PAGE].surface || !has_small() || chip_screens(e.seen) != 0) { Look whole = *k; all_of_it(&whole); film_show(&whole); return; }
     e.gone = 0; others(e.others);
-    e.next = *k; e.on = 1; e.since = now_us(); e.edge = 0; e.base = e.part = 0;
+    e.next = *k; e.on = 1; e.stood = e.half = 0; e.since = now_us(); e.edge = 0; e.base = e.part = 0;
     e.kind = kind_of(&e.now, k);
     if (e.kind == OPEN && e.now.menu && e.menu != menu_look()) e.kind = SWITCH;         /* its button that is seen is not the one we have */
     e.wide = e.kind > SWITCH && (e.now.kind == BESIDE) != (k->kind == BESIDE);
@@ -2238,10 +2778,12 @@ static void film_begin(const Look *k)                   /* the hidden buffer has
     if (e.kind > SWITCH) { const int goes = e.kind == BACK || e.kind == UP || e.kind == CLOSE; e.at = at_of(goes ? &e.now : k); e.low_at = at_of(goes ? k : &e.now); }
     else if (e.split) e.at = e.low_at = CIC_BESIDE_X - NBT_SUB_X;
     e.away = !e.split && (e.at || (e.low_at && !e.wide && e.kind > BACK));
+    e.head = e.kind <= SWITCH ? 0 : e.now.open ? own_header(&e.now, k) : own_header(k, &e.now);
     e.over = e.now.over && k->over;
     e.room = ALL;
     if (e.split) e.room.x2 = NBT_SPLIT_SOLID;
     e.hole = e.now.hole; e.kept = 0;
+    if (e.kind == SWITCH && e.bare) { Look whole = *k; all_of_it(&whole); e.next = whole; }
     if (e.kind == SWITCH) stage(CROSS, 0); else if (e.hole.x1 < NBT_W) stage(VEIL, 0); else stage(FILM, FROM[e.kind]);
 }
 static void film_step(void)
@@ -2263,9 +2805,12 @@ static void film_step(void)
     if (e.stage == LAST) {
         const int painted = learn(&k);
         if (!is_ready(&k, ms_since(e.start))) { tick_in(LOOK_MS); return; }
-        if (!painted) paint_new(&k);
+        if (!is_same(&k, &e.next)) e.stood = 0;
+        e.half = e.bare && !e.stood && (!k.menu || k.open) && comes_bare(&k);             /* to its page without the controller first, then that grows */
+        if (e.half) { p.bare = WAITS; paint_new(&k); p.bare = 0; }
+        else if (!painted) paint_new(&k);
         /* a page that needs the memory itself would load all of its pictures once more for these 117 ms, and the last picture of the film is the same */
-        if (!k.menu && film_sheets_missing() && make_room_softly(film_sheets)) { film_show(&k); return; }
+        if (!k.menu && film_sheets_missing() && make_room_softly(film_sheets)) { if (e.half) all_of_it(&k); film_show(&k); return; }
         film_room(&k);
         e.next = k;
         stage(CROSS, 0);
@@ -2282,7 +2827,7 @@ static void film_step(void)
         chip_begin();
     }
     if (e.stage == VEIL) more = go_dark(ms);
-    else if (e.stage == CROSS) { if (!e.begun) aim(1); more = change(ms, e.next.hole.x1 < NBT_W || (e.kind == SWITCH && (is_odd(&e.now) || is_odd(&e.next))) ? WIDE_MS : e.kind != SWITCH ? CROSS_MS : e.now.front != e.next.front ? OUT_MS : CROSS_MS); }         /* the focus goes into the split screen: as contents and panel do in NBT */
+    else if (e.stage == CROSS) { if (!e.begun) { if (e.half || !e.bare || !e.stood || !grow_open()) g.on = 0; if (!e.half) e.bare = 0; aim(1); } more = change(ms, e.next.hole.x1 < NBT_W || (e.kind == SWITCH && (is_odd(&e.now) || is_odd(&e.next))) ? WIDE_MS : e.kind != SWITCH ? CROSS_MS : e.now.front != e.next.front ? OUT_MS : CROSS_MS); if (g.on) more |= grow(ms); }         /* the focus goes into the split screen: as contents and panel do in NBT */
     else {
         more = e.kind == CHANGE ? draw_change(ms) : e.kind == FORWARD || e.kind == BACK ? draw_turn(ms) : e.kind == DEEPER ? draw_deeper(ms) : e.kind == UP ? draw_up(ms) : draw_options(ms);
         if (e.split) split_above();
@@ -2294,7 +2839,7 @@ static void film_step(void)
     ++e.n;
     if (e.gone) { film_cut(); return; }
     { const u32 t1 = now_us(); show_new(); e.show_us += now_us() - t1; }
-    if (!more) { if (e.stage == VEIL) stage(FILM, FROM[e.kind]); else stage(e.stage == CROSS ? END : LAST, 0); }
+    if (!more) { if (e.stage == FILM || (e.stage == CROSS && e.half)) e.stood = 1; if (e.stage == VEIL) stage(FILM, FROM[e.kind]); else stage(e.stage == CROSS && !e.half ? END : LAST, 0); if (e.stage == END) g.on = 0; }
     t0 = now_us() - t0; ++e.frames; e.draw_us += t0;
     if (t0 > e.worst_us) e.worst_us = t0;
     if (e.frames >= 200) {
@@ -2309,10 +2854,12 @@ static void held_step(void)
     Look k;
     int painted;
     look_ahead(&k);
+    p.bare = comes_bare(&k);
     painted = learn(&k);
-    if (!is_ready(&k, ms_since(e.since))) { tick_in(LOOK_MS / 2); return; }
+    if (!is_ready(&k, ms_since(e.since))) { p.bare = 0; tick_in(LOOK_MS / 2); return; }
     if (!painted) paint_new(&k);
-    if ((e.known && is_same(&k, &e.now)) || (k.kind == NOTHING && other_page())) { film_show(&k); return; }
+    e.bare = p.bare; p.bare = 0;
+    if ((e.known && is_same(&k, &e.now)) || (k.kind == NOTHING && other_page())) { all_of_it(&k); film_show(&k); return; }
     film_begin(&k);
     if (e.on) film_step();
 }
@@ -2327,7 +2874,7 @@ static void key_tick(void *unused, u32 a, u32 b, u32 c)
 }
 void panel_key(void)
 {
-    e.key_at = now_us();
+    e.key_at = now_us(); g.poked = 1;
     if (active() && !e.watching && !panel_moves()) e.watching = timer_set(key_tick, 10);
 }
 static void move_tick(void *unused, u32 a, u32 b, u32 c)
@@ -2814,6 +3361,7 @@ static int begin(u32 window, u32 ctx)
     focus = p.letters || seen.frame < 0 ? NBT_SUB_NO_ROW : focus_of(&width);
     p.cursor_ours = focus != NONE;
     if (focus != NONE && focus != NBT_SUB_NO_ROW) { p.s.row = focus; p.s.width = width; }
+    if (p.bare == WAITS && p.s.controller) { p.s.controller = 0; p.s.pill = 1; p.s.row = NBT_SUB_NO_ROW; }
     hold_focus(window, R32(ctx + CIC_CTX_ID), x);
     if (p.s.controller && !p.s.push && has_push() && p.had.window == window && !panel_moves() && pressed_now()) p.s.push = nbt_sub_press(p.s.row);
     p.front = front;

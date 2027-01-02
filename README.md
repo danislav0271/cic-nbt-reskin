@@ -6,6 +6,9 @@ the stock look can be switched on again in the settings.
 
 ![Main menu, settings, options and back](docs/images/movements.webp)
 
+When a page stands, the controller grows, the bar comes, and a bright head draws the line from the controller around the bar, one after the other as in the NBT: in every menu, for the large
+rows and the small buttons. The options come with a header and a clock of their own.
+
 | | |
 |---|---|
 | ![Main menu](docs/images/main-menu.png) | ![Radio](docs/images/radio.png) |

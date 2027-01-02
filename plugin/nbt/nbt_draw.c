@@ -840,11 +840,11 @@ void nbt_draw_link_alone(const NbtLink *l, int y, int x1, int x2, uint32_t *line
     }
     straight(line + x1, x2 - x1);
 }
-/* the link alone, transparent */
-void nbt_sub_link_line(const NbtDraw *d, int row, int y, int x1, int x2, uint32_t *line)
+/* the link alone, transparent; menu: of the main menu */
+void nbt_link_line(const NbtDraw *d, int menu, int row, int y, int x1, int x2, uint32_t *line)
 {
     memset(line + x1, 0, (size_t)(x2 - x1) * 4);
-    sprite_line(d->sub_link[row], 0, y, x1, link_end(row, x2), line);
+    sprite_line(menu ? d->link[row] : d->sub_link[row], 0, y, x1, menu ? x2 : link_end(row, x2), line);
     straight(line + x1, x2 - x1);
 }
 void nbt_menu_hub_line(const NbtDraw *d, int y, uint32_t *line)

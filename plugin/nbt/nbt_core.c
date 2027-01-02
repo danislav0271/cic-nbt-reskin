@@ -410,6 +410,19 @@ static void fail(const char *why)
     house(HOUSE_MS);
 }
 
+/* row y -> line[x1..x2-1]; line lies as the row does. What the chip writes later is read the next time: no line of it stays in the cache. */
+void get_row(const Buffer *b, int y, int x1, int x2, u32 *line)
+{
+    const volatile u32 *const slow = (const volatile u32 *)(const void *)(b->vram + (size_t)y * b->stride);
+    int x;
+    if (!b->vram) { memset(line + x1, 0, (size_t)(x2 - x1) * 4); return; }
+    if (b->proven != 2) { for (x = x1; x < x2; ++x) line[x] = slow[x]; return; }
+    {
+        const u32 *const quick = (const u32 *)(const void *)(b->line + (size_t)y * b->stride);
+        memcpy(line + x1, quick + x1, (size_t)(x2 - x1) * 4);
+        for (x = x1 & ~7; x < x2; x += 8) __asm__ __volatile__("ocbp @%0" : : "r"(quick + x) : "memory");
+    }
+}
 /* line[x1..x2-1] -> row y of the buffer; line lies as the row does with respect to cache lines */
 void put_row(Buffer *b, int y, int x1, int x2, const u32 *line)
 {
@@ -1377,6 +1390,9 @@ static u32 hook_bar(u32 window, u32 ctx, u32 event, u32 more)
         if (!g.bar_ground || (!all && (r.x1 < x || r.x2 > end))) return 0;
         if (all) g.bar_ground = 0;
     }
+    /* The CIC lets its texts and icons come step by step when the main menu comes (its paint asks for no more than what it was told last). Our movement is over by
+     * then and has it whole: it would go grey and come back (car, 0.11.23). 0 = it is not to be seen. */
+    if (R8(window + CIC_WINDOW_ALPHA) && R8(window + CIC_WINDOW_ALPHA) < 255u) nbt_hmi(virtual_of(window, CIC_WINDOW_OPACITY), window, 255u, 0, 0);
     was_a = R32(a); was_b = R32(b);
     R32(a) = R32(b) = 0;
     panel_bar(1);

@@ -394,7 +394,8 @@ static void bar(int k, int top, int lines)
 static void paint(int controller)
 {
     const int k = d.focus, top = BAND_Y + BAND_STEP * k, end = top + BAND_H;
-    if (k < 0 || !has_row(k, d.icon_app)) { over(OVER_X, 0, at.head, HEADER_H); over(OVER_X, HEADER_H, m.end, NBT_H); return; }
+    if (controller < 0) { over(398 /* HEAD_X */, 0, at.head, HEADER_H); over(BAND_X, HEADER_H, m.end, NBT_H); return; }        /* its texts alone */
+    if (k < 0 || panel_bare() || !has_row(k, d.icon_app)) { over(OVER_X, 0, at.head, HEADER_H); over(OVER_X, HEADER_H, m.end, NBT_H); return; }
     over(OVER_X, 0, BAND_X, controller ? m.y1[k] : NBT_H);
     if (controller) {
         part(&m.link, LINK_X, m.y1[k], BAND_X, m.y2[k], LINK_STEP * (k % NEAR), 0);
